@@ -472,3 +472,17 @@ def test_quiet_hours_round_trip_for_compact_iso_time():
     prefs = Preferences(quiet_start="2315", quiet_end="07:30")
     assert prefs.quiet_start == "23:15"
     assert Preferences.model_validate(prefs.model_dump()) == prefs
+
+
+def test_second_dashboard_cannot_recover_another_dashboards_job(tmp_path, monkeypatch):
+    from fpl_bot.web import launch
+
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / "data/web"
+    job = folder / "jobs/active.json"
+    write_json(job, {"id": "active", "status": "running", "created_at": "2026-01-01"})
+    with launch.dashboard_lock(folder), pytest.raises(launch.AlreadyRunning):
+        launch.run_server(8081)
+    assert read_json(job)["status"] == "running"
+    with launch.dashboard_lock(folder):
+        assert job.exists()

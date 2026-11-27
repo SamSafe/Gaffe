@@ -44,9 +44,7 @@ def serve(
 ) -> None:
     """Open the desktop and mobile-ready local Gaffe app."""
     try:
-        import uvicorn
-
-        from fpl_bot.web.app import create_app
+        from fpl_bot.web.launch import AlreadyRunning, run_server
     except ImportError:
         console.print("[red]Install the app dependencies first: uv sync --all-extras[/red]")
         raise typer.Exit(1) from None
@@ -55,7 +53,11 @@ def serve(
         import webbrowser
         threading.Timer(1.5, webbrowser.open, args=(f"http://127.0.0.1:{port}",)).start()
     console.print(f"[green]Gaffe → http://127.0.0.1:{port}[/green]")
-    uvicorn.run(create_app(desktop_port=port), host="127.0.0.1", port=port)
+    try:
+        run_server(port)
+    except AlreadyRunning as exc:
+        console.print(str(exc))
+        raise typer.Exit(1) from None
 
 _SUPPORTED_SOURCES = {
     "fpl",
