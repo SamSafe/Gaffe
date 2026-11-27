@@ -55,6 +55,11 @@ class PhoneAccess:
         self.pairings = {}
         self.closed = False
 
+    @property
+    def helper_path(self):
+        name = "cloudflared.exe" if os.name == "nt" else "cloudflared"
+        return self.store.web / "bin" / name
+
     def status(self) -> dict:
         return {
             "status": self.state,
@@ -63,14 +68,18 @@ class PhoneAccess:
             "local_urls": [f"https://{ip}:8443" for ip in self.addresses if ip != "127.0.0.1"],
             "devices": len(self._sessions()),
             "pairing_minutes": 5,
-            "helper_installed": (self.store.web / "bin" / "cloudflared").exists(),
+            "helper_installed": self.helper_path.exists(),
         }
 
     def install_tunnel(self):
         """Fetch only the official platform binary and verify GitHub's SHA-256 digest."""
-        architecture = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
-        if platform.system() != "Linux" or not architecture:
-            raise ValueError("Automatic phone helper installation supports Linux amd64 and arm64.")
+        system = platform.system().lower()
+        arch = platform.machine().lower()
+        architecture = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64"}.get(arch)
+        if system not in {"windows", "linux"} or not architecture:
+            raise ValueError("Automatic phone helper installation is unavailable on this platform.")
+        suffix = ".exe" if system == "windows" else ""
+        asset_name = f"cloudflared-{system}-{architecture}{suffix}"
         with httpx.Client(timeout=120, follow_redirects=True) as client:
             release = client.get(
                 "https://api.github.com/repos/cloudflare/cloudflared/releases/latest"
@@ -79,7 +88,7 @@ class PhoneAccess:
             asset = next(
                 a
                 for a in release.json()["assets"]
-                if a["name"] == f"cloudflared-linux-{architecture}"
+                if a["name"] == asset_name
             )
             checksum = asset.get("digest", "")
             url = asset["browser_download_url"]
@@ -101,7 +110,7 @@ class PhoneAccess:
                 if sha.hexdigest() != checksum.removeprefix("sha256:"):
                     raise ValueError("The phone helper checksum did not match.")
                 os.chmod(staged, 0o750)
-                staged.replace(folder / "cloudflared")
+                staged.replace(self.helper_path)
             finally:
                 staged.unlink(missing_ok=True)
 
@@ -230,7 +239,7 @@ class PhoneAccess:
                 thread.start()
             self.state = "local"
             self.message = "Local HTTPS is ready. Connecting your public HTTPS phone link…"
-            executable = self.store.web / "bin" / "cloudflared"
+            executable = self.helper_path
             if not executable.exists():
                 self.message = (
                     "Local HTTPS is ready. Install the tunnel helper for access across networks."

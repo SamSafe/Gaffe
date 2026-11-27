@@ -333,7 +333,8 @@ def test_service_keeps_virtualenv_interpreter(tmp_path, monkeypatch):
     runner = Mock()
     monkeypatch.setattr(service_install.subprocess, "run", runner)
     unit = service_install.install(root)
-    assert str(root / ".venv/bin/python") in unit.read_text()
+    expected = str(root / ".venv/bin/python").replace("\\", "\\\\")
+    assert expected in unit.read_text()
     assert runner.call_count == 3
 
 

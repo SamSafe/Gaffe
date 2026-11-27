@@ -32,6 +32,13 @@ Each evaluation trained on prior seasons and compared Gaffe with a buy-and-hold 
 
 Some closing odds and player metadata postdate the gameweek deadlines. These figures can therefore overstate what a manager could have achieved live. A full season of pre-deadline forecasts is still needed to measure live performance. [Benchmark methodology and limitations](docs/OPERATIONS_BENCHMARK.md)
 
+## Run on the migrated Windows PC
+
+Open `Start-Gaffe.cmd` from the project folder to start the local database and dashboard.
+The launcher uses the Windows virtual environment and the private PostgreSQL cluster
+under `%LOCALAPPDATA%\Gaffe` on loopback port 55432. The database URL is in the ignored
+`.env` file.
+
 ## Run locally
 
 Install Python 3.11 or later and uv. From the repository root, install the dependencies and inspect the CLI.

@@ -6,6 +6,7 @@ import datetime as dt
 import json
 import os
 import tempfile
+import time
 from pathlib import Path
 
 from fpl_bot.config import settings
@@ -14,7 +15,7 @@ from fpl_bot.web.schemas import Preferences
 
 def read_json(path: Path, default=None):
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return default
 
@@ -25,7 +26,15 @@ def write_json(path: Path, value) -> None:
     try:
         with os.fdopen(fd, "w") as stream:
             json.dump(value, stream, indent=2)
-        os.replace(name, path)
+        # Windows readers and file scanners can briefly hold the destination open.
+        for attempt in range(6):
+            try:
+                os.replace(name, path)
+                break
+            except PermissionError as error:
+                if getattr(error, "winerror", None) not in {5, 32} or attempt == 5:
+                    raise
+                time.sleep(0.01 * (2**attempt))
     finally:
         Path(name).unlink(missing_ok=True)
 
