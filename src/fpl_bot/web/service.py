@@ -155,6 +155,8 @@ def dashboard(store: Store) -> dict:
                 "gameweek": gw,
                 "source": "Audited public snapshot",
             }
+    if saved_state and prefs.team_id:
+        saved_state = store.corrected_squad(saved_state, prefs.team_id, bootstrap)
     # A future recommendation records a usable fallback state, but no invented lineup.
     state = (
         saved_state

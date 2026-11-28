@@ -110,6 +110,61 @@ class Store:
                 return data
         return {}
 
+    def corrected_squad(self, state: dict, team_id: int, bootstrap: dict) -> dict:
+        """Resolve the manager's local corrections for the saved holding and gameweek."""
+        if not state.get("gameweek") or not settings.live_state_overrides_path.exists():
+            return state
+        from fpl_bot.live.state_builder import _as_int_key_map, _team_override_blocks
+
+        gw = state["gameweek"]
+        blocks = _team_override_blocks(season_id=self.season, team_id=team_id)
+        manual = blocks.get(gw, {})
+        unknown = set(state.get("approximate_prices", []))
+        if not manual and not unknown:
+            return state
+        prices = dict(state.get("cost_basis", {}))
+        elements = {p["id"]: p["code"] for p in bootstrap.get("elements", [])}
+        picks = state.get("picks", [])
+        if "squad" in manual:
+            squad = list(map(int, manual["squad"]))
+            held = {elements.get(p["element"]) for p in picks}
+            if held != set(squad):
+                picks = []
+            state = {**state, "squad": squad}
+            unknown &= set(squad)
+            unknown.update(pid for pid in squad if str(pid) not in prices)
+        # Older corrections fill gaps only. A later permanent buy establishes a new price.
+        corrections = {}
+        for week, block in sorted(blocks.items()):
+            if week > gw:
+                break
+            entries = _as_int_key_map(block.get("cost_basis") or block.get("purchase_prices"))
+            for pid, value in entries.items():
+                if week != gw and pid not in unknown:
+                    continue
+                try:
+                    price = int(value)
+                except (ValueError, TypeError):
+                    continue
+                if price > 0:
+                    corrections[pid] = price
+        prices.update({str(pid): value for pid, value in corrections.items()})
+        corrected_picks = []
+        for pick in picks:
+            player = elements.get(pick["element"])
+            if player in corrections:
+                pick = {**pick, "purchase_price": corrections[player]}
+            corrected_picks.append(pick)
+        weekly = {key: manual[key] for key in ("bank_tenths", "free_transfers", "chips_used")
+                  if key in manual}
+        return {
+            **state,
+            **weekly,
+            "picks": corrected_picks,
+            "cost_basis": prices,
+            "approximate_prices": sorted(unknown - corrections.keys()),
+        }
+
     def recommendations(self, team_id: int | None) -> list[tuple[Path, dict]]:
         if team_id is None:
             return []

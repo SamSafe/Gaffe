@@ -598,3 +598,93 @@ def test_last_saved_squad_stays_visible_while_next_forecast_is_pending(populated
     assert len(view["current"]["squad"]) == 15
     assert view["hold"] is None
     assert view["team"]["bank"] is None
+
+
+def test_recommend_honors_manual_budget_corrections(populated, tmp_path, monkeypatch):
+    import yaml
+
+    from fpl_bot.config import settings
+    from fpl_bot.live.state_builder import _live_state_override
+    from fpl_bot.web.worker import UserError, recommend
+
+    store, folder, _, state, _ = populated
+    team = store.preferences().team_id
+    gw = state["gameweek"]
+    state["approximate_prices"] = [1003, 1004]
+    write_json(folder / "state.json", state)
+    config = tmp_path / "corrections.yaml"
+    monkeypatch.setattr(settings, "live_state_overrides_path", config)
+    blocks = {str(store.season): {str(gw): {str(team): {"bank_tenths": 0,
+              "free_transfers": 2, "purchase_prices": {"1003": 45}}}}}
+    config.write_text(yaml.safe_dump(blocks))
+    with pytest.raises(UserError, match="purchase prices"):
+        recommend(store, team, 1)
+
+    blocks[str(store.season)][str(gw - 1)] = {str(team): {"cost_basis": {"1004": 44, "1005": 20}}}
+    original = yaml.safe_dump(blocks)
+    config.write_text(original)
+    view = dashboard(store)
+    assert view["team"]["bank"] == 0
+    assert view["team"]["free_transfers"] == 2
+    assert next(p for p in view["players"] if p["id"] == 1003)["selling_price"] == 47
+    assert evaluate_plan(store, PlanRequest())["plan"]["bank"] == 0
+
+    class SolverReached(Exception):
+        pass
+
+    def inspect(**kwargs):
+        override = _live_state_override(season_id=store.season, gameweek=gw, team_id=team)
+        assert override["bank_tenths"] == 0
+        assert override["free_transfers"] == 2
+        prices = {int(k): v for k, v in override["cost_basis"].items()}
+        assert prices[1003] == 45
+        assert prices[1004] == 44
+        assert prices[1005] == state["cost_basis"]["1005"]
+        assert len(prices) == len(state["picks"])
+        raise SolverReached
+
+    monkeypatch.setattr("fpl_bot.live.recommend.generate_recommendation", inspect)
+    with pytest.raises(SolverReached):
+        recommend(store, team, 1)
+    assert settings.live_state_overrides_path == config
+    assert config.read_text() == original
+
+
+@pytest.mark.parametrize("failed", [True, False])
+def test_refresh_publishes_squad_only_after_database_import(populated, monkeypatch, failed):
+    import httpx
+
+    from fpl_bot.web.worker import refresh
+
+    store, previous, bootstrap, state, _ = populated
+    team = store.preferences().team_id
+    payloads = {
+        "bootstrap-static": bootstrap, "fixtures": [], f"entry/{team}": {"id": team},
+        f"entry/{team}/history": {"current": [{"event": 2, "bank": 10}]},
+        f"entry/{team}/transfers": [], f"entry/{team}/event/2/picks": {"picks": state["picks"]},
+        "event/1/live": {},
+    }
+
+    def respond(request):
+        endpoint = request.url.path.removeprefix("/api/").rstrip("/")
+        return httpx.Response(200, json=payloads[endpoint])
+
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    monkeypatch.setattr("fpl_bot.web.worker.httpx.Client", lambda **kw: client)
+    monkeypatch.setattr("fpl_bot.live.workload.refresh_workload", Mock())
+    monkeypatch.setattr("fpl_bot.ingest.team_news.capture_feed", Mock(return_value={}))
+    monkeypatch.setattr("fpl_bot.ingest.fpl_api.parse_raw_fpl_api", Mock())
+    monkeypatch.setattr("fpl_bot.ingest.fpl_market.missing_market_gameweeks", Mock(return_value=[]))
+    importer = Mock(side_effect=RuntimeError("import failed") if failed else None, return_value=15)
+    monkeypatch.setattr("fpl_bot.ingest.fpl_api.parse_my_team", importer)
+    if failed:
+        with pytest.raises(RuntimeError, match="import failed"):
+            refresh(store, team, False)
+        assert store.snapshot_dir(team) == previous
+        assert not list((previous / "snapshots").glob("*"))
+    else:
+        refresh(store, team, False)
+        snapshot = store.snapshot_dir(team)
+        assert snapshot.parent == previous / "snapshots"
+        assert read_json(snapshot / "model_team.json")["transfers"]["bank"] == 10
+    assert not list(previous.glob(".refresh-*"))

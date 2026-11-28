@@ -7,6 +7,9 @@ import datetime as dt
 import json
 import shutil
 import sys
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import httpx
 import yaml
@@ -130,6 +133,13 @@ def prune_snapshots(folder, bootstrap, keep: int = 12):
 
 
 def refresh(store: Store, team_id: int, refresh_odds: bool):
+    folder = store.team_dir(team_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=folder, prefix=".refresh-") as staging:
+        _refresh(store, team_id, refresh_odds, Path(staging))
+
+
+def _refresh(store: Store, team_id: int, refresh_odds: bool, staging: Path):
     from fpl_bot.ingest import fpl_api
 
     folder = store.team_dir(team_id)
@@ -188,9 +198,8 @@ def refresh(store: Store, team_id: int, refresh_odds: bool):
         state = reconstruct_state(bootstrap, history, transfers, payload["picks"], basis, opening)
         bank_row = next(r for r in history["current"] if r["event"] == pick_gw)
         state.update(gameweek=target["id"], bank_tenths=bank_row["bank"])
-        # Publish an entire completed snapshot atomically by pointer after all HTTP requests.
         stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%S%f")
-        snapshot = folder / "snapshots" / stamp
+        snapshot = staging / stamp
         for name, data in [
             ("bootstrap", bootstrap),
             ("fixtures", fixtures),
@@ -226,8 +235,6 @@ def refresh(store: Store, team_id: int, refresh_odds: bool):
                 "season_id": store.season,
             },
         )
-        write_json(folder / "current.json", {"snapshot": stamp})
-        prune_snapshots(folder, bootstrap)
     progress(45, "Saving finalized results to the model database…")
     sync_path = store.web / f"model_sync_{store.season}.json"
     sync = read_json(sync_path, {})
@@ -273,6 +280,12 @@ def refresh(store: Store, team_id: int, refresh_odds: bool):
     fpl_api.parse_my_team(
         snapshot / "model_team.json", season_id=store.season, gameweek=target["id"], team_id=team_id
     )
+    # Make the new dashboard visible only once the model has imported the same squad.
+    destination = folder / "snapshots" / stamp
+    destination.parent.mkdir(exist_ok=True)
+    snapshot = snapshot.rename(destination)
+    write_json(folder / "current.json", {"snapshot": stamp})
+    prune_snapshots(folder, bootstrap)
     from fpl_bot.live.ledger import Ledger
 
     Ledger(store, team_id).reconcile(bootstrap, snapshot, dt.datetime.now(dt.UTC))
@@ -341,6 +354,31 @@ def collect_player_props(store: Store):
         progress(90, "Goalscorer odds were unavailable. Match odds are saved.")
 
 
+@contextmanager
+def recommendation_overrides(store, team_id, gameweek, state):
+    """Combine the current public snapshot with explicit manager corrections for one solve."""
+    if state.get("approximate_prices"):
+        raise UserError(
+            "Some purchase prices are unknown. Add your exact cost basis using the live runbook "
+            "before generating a budget-safe recommendation."
+        )
+    if state.get("gameweek") != gameweek:
+        yield
+        return
+    fields = ("bank_tenths", "free_transfers", "chips_used", "cost_basis", "squad")
+    combined = {key: state[key] for key in fields if key in state}
+    overrides = {store.season: {gameweek: {team_id: combined}}}
+    original = settings.live_state_overrides_path
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "overrides.yaml"
+        path.write_text(yaml.safe_dump(overrides), encoding="utf-8")
+        settings.live_state_overrides_path = path
+        try:
+            yield
+        finally:
+            settings.live_state_overrides_path = original
+
+
 def recommend(store: Store, team_id: int, horizon: int):
     from fpl_bot.live.recommend import generate_recommendation
 
@@ -350,24 +388,6 @@ def recommend(store: Store, team_id: int, horizon: int):
     if not target:
         raise UserError("Refresh public data before generating a recommendation.")
     state = read_json(folder / "state.json", {}) if folder else {}
-    if state.get("approximate_prices"):
-        raise UserError(
-            "Some purchase prices are unknown. Add your exact cost basis using the live runbook before generating a budget-safe recommendation."
-        )
-    if state.get("gameweek") == target["id"]:
-        overrides = (
-            yaml.safe_load(settings.live_state_overrides_path.read_text())
-            if settings.live_state_overrides_path.exists()
-            else {}
-        )
-        overrides = overrides or {}
-        overrides.setdefault(store.season, {}).setdefault(target["id"], {})[team_id] = {
-            k: state[k] for k in ("bank_tenths", "free_transfers", "cost_basis", "chips_used")
-        }
-        overrides_path = store.team_dir(team_id) / "overrides.yaml"
-        overrides_path.parent.mkdir(parents=True, exist_ok=True)
-        overrides_path.write_text(yaml.safe_dump(overrides))
-        settings.live_state_overrides_path = overrides_path
     progress(15, "Training on finalized matches and simulating upcoming fixtures…")
     destination = (
         store.root
@@ -381,16 +401,18 @@ def recommend(store: Store, team_id: int, horizon: int):
 
     reports = forecast_reports(store, target, folder)
     trial = NewsTrial(reports, deadline=timestamp(target["deadline_time"]))
-    generate_recommendation(
-        season_id=store.season,
-        gameweek=target["id"],
-        team_id=team_id,
-        train_seasons=settings.train_season_ids,
-        horizon=horizon,
-        n_iterations=1000,
-        output_dir=staging,
-        news_trial=trial if reports else None,
-    )
+    state = store.corrected_squad(state, team_id, bootstrap)
+    with recommendation_overrides(store, team_id, target["id"], state):
+        generate_recommendation(
+            season_id=store.season,
+            gameweek=target["id"],
+            team_id=team_id,
+            train_seasons=settings.train_season_ids,
+            horizon=horizon,
+            n_iterations=1000,
+            output_dir=staging,
+            news_trial=trial if reports else None,
+        )
     from fpl_bot.live.workload import comparison
 
     workload = comparison(store, staging / "fixture_predictions.parquet", target["id"], timestamp(target["deadline_time"]))
@@ -426,14 +448,14 @@ def bot(store: Store, team_id: int, horizon: int, freeze: bool = False):
         raise UserError("Refresh a current squad before starting the bot.")
     ledger = Ledger(store, team_id)
     if not ledger.read():
-        snapshot = read_json(folder / "state.json", {})
+        snapshot = store.corrected_squad(read_json(folder / "state.json", {}), team_id, bootstrap)
         if snapshot.get("gameweek") != target["id"] or snapshot.get("approximate_prices"):
             raise UserError("The bot needs a refreshed current squad and exact purchase prices.")
         elements = {e["id"]: e["code"] for e in bootstrap["elements"]}
         state = BacktestState(
             season_id=store.season,
             gameweek=target["id"],
-            squad=frozenset(elements[p["element"]] for p in snapshot["picks"]),
+            squad=frozenset(snapshot.get("squad") or [elements[p["element"]] for p in snapshot["picks"]]),
             bank=snapshot["bank_tenths"],
             free_transfers=snapshot["free_transfers"],
             chips_used=frozenset(snapshot["chips_used"]),
