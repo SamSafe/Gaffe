@@ -53,6 +53,8 @@ class JobManager:
         if prefs.team_id is None:
             raise ValueError("Set a team ID in Settings before starting a job.")
         with self.lock:
+            if self.stopping:
+                raise BusyError("The app is shutting down.")
             if any(job["status"] in ACTIVE for job in self.list()):
                 raise BusyError("A job is already running. Wait for it to finish.")
             job = {
@@ -91,15 +93,19 @@ class JobManager:
         job.update(status="running")
         self._save(job)
         try:
-            self.process = subprocess.Popen(
-                command,
-                cwd=self.store.root,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                text=True,
-                bufsize=1,
-                start_new_session=True,
-            )
+            with self.lock:
+                if self.stopping:
+                    job.update(status="failed", progress=0, message="The app stopped. Run this job again.")
+                    return
+                self.process = subprocess.Popen(
+                    command,
+                    cwd=self.store.root,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    bufsize=1,
+                    start_new_session=True,
+                )
             for line in self.process.stdout:
                 if not line.startswith("GAFFE_PROGRESS "):
                     continue
@@ -135,12 +141,15 @@ class JobManager:
                     after_job(self.store, job, request.kind)
 
     def close(self):
-        self.stopping = True
-        if self.process and self.process.poll() is None:
+        with self.lock:
+            self.stopping = True
+            process = self.process
+            thread = self.thread
+        if process and process.poll() is None:
             if os.name == "posix":
                 with suppress(ProcessLookupError):
-                    os.killpg(self.process.pid, signal.SIGTERM)
+                    os.killpg(process.pid, signal.SIGTERM)
             else:
-                self.process.terminate()
-        if self.thread:
-            self.thread.join(timeout=5)
+                process.terminate()
+        if thread:
+            thread.join(timeout=5)

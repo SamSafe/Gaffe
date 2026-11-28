@@ -89,7 +89,21 @@ class Store:
         if snapshot:
             candidates.append(snapshot / "bootstrap.json")
         candidates = [p for p in candidates if p.exists()]
-        for path in sorted(candidates, key=lambda p: p.stat().st_mtime, reverse=True):
+
+        def captured_at(path: Path) -> dt.datetime:
+            modified = dt.datetime.fromtimestamp(path.stat().st_mtime, dt.UTC)
+            if snapshot and path.parent == snapshot:
+                refreshed = read_json(snapshot / "meta.json", {}).get("refreshed_at")
+                if refreshed:
+                    return timestamp(refreshed)
+            try:
+                day = dt.date.fromisoformat(path.parent.name)
+            except ValueError:
+                return modified
+            # Restoring an archive can reset its file time long after capture.
+            return modified if modified.date() == day else dt.datetime.combine(day, dt.time(), dt.UTC)
+
+        for path in sorted(candidates, key=captured_at, reverse=True):
             data = read_json(path, {})
             events = data.get("events", [])
             if events and timestamp(events[0].get("deadline_time")).year == 2000 + self.season:

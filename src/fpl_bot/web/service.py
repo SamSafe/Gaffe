@@ -148,16 +148,17 @@ def dashboard(store: Store) -> dict:
     if not saved_state and folder and gw:
         payload = read_json(folder / f"current_team_for_gw{gw}.json", {})
         state = read_json(folder / "state_reconstruction.json", {}).get(f"state_for_gw{gw}", {})
-        saved_state = {
-            **state,
-            "picks": payload.get("picks", []),
-            "gameweek": gw,
-            "source": "Audited public snapshot",
-        }
+        if payload.get("picks") or state.get("squad"):
+            saved_state = {
+                **state,
+                "picks": payload.get("picks", []),
+                "gameweek": gw,
+                "source": "Audited public snapshot",
+            }
     # A future recommendation records a usable fallback state, but no invented lineup.
     state = (
         saved_state
-        if saved_state.get("gameweek") == gw
+        if gw is not None and saved_state.get("gameweek") == gw
         else rec.get("context", {}).get("state_before", {})
     )
     forecasts = read_json(rec_path.parent / "player_predictions.json", []) if rec_path else []
@@ -165,7 +166,7 @@ def dashboard(store: Store) -> dict:
     for row in forecasts:
         by_player.setdefault(row["player_id"], {})[str(row["gameweek"])] = row["expected_points"]
     teams = {t["id"]: t for t in bootstrap.get("teams", [])}
-    prices = {str(p.get("element")): p for p in saved_state.get("picks", [])}
+    prices = {str(p.get("element")): p for p in state.get("picks", [])}
     basis = state.get("cost_basis", {})
     players = {}
     for player in bootstrap.get("elements", []):
@@ -173,7 +174,7 @@ def dashboard(store: Store) -> dict:
         pick = prices.get(str(player["id"]), {})
         purchase = pick.get("purchase_price", basis.get(str(pid)))
         sale = selling_price(player["now_cost"], purchase) if purchase is not None else None
-        if pid in saved_state.get("approximate_prices", []):
+        if pid in state.get("approximate_prices", []):
             sale = None
         horizon = by_player.get(pid, {})
         team = teams.get(player["team"], {})
@@ -196,8 +197,10 @@ def dashboard(store: Store) -> dict:
             "xpts": float(horizon.get(str(gw), 0)),
             "forecast_available": str(gw) in horizon,
         }
-    picks = sorted(saved_state.get("picks", []), key=lambda p: p["position"])
-    current_ids = [p for p in state.get("squad", []) if p in players]
+    # The squad screen can display the last saved lineup while a new forecast is pending.
+    lineup_state = state or saved_state
+    picks = sorted(lineup_state.get("picks", []), key=lambda p: p["position"])
+    current_ids = [p for p in lineup_state.get("squad", []) if p in players]
     element_map = {v["element_id"]: p for p, v in players.items()}
     if picks:
         current_ids = [element_map[p["element"]] for p in picks if p["element"] in element_map]
@@ -223,10 +226,9 @@ def dashboard(store: Store) -> dict:
                 (element_map.get(p["element"]) for p in picks if p.get("is_vice_captain")), None
             ),
         )
-    state_current = not saved_state or saved_state.get("gameweek") == gw
     hold = (
         optimal_lineup(current_ids, players)
-        if state_current
+        if state
         and len(current_ids) == 15
         and all(players[p]["forecast_available"] for p in current_ids)
         else None
@@ -239,13 +241,14 @@ def dashboard(store: Store) -> dict:
         bot = comparison.get(row["event"], {}).get("bot_net_points")
         # FPL's weekly points exclude transfer costs; compare net to net.
         provisional = not event.get("data_checked", False)
-        live_summary = provisional and entry.get("current_event") == row["event"]
+        live_event = provisional and entry.get("current_event") == row["event"]
+        live_summary = live_event and entry.get("summary_event_points") is not None
         weekly_points = (
             entry.get("summary_event_points", row["points"]) if live_summary else row["points"]
         )
         total = (
             entry.get("summary_overall_points", row["total_points"])
-            if live_summary
+            if live_event and entry.get("summary_overall_points") is not None
             else row["total_points"]
         )
         net = weekly_points - row.get("event_transfers_cost", 0)
@@ -255,7 +258,7 @@ def dashboard(store: Store) -> dict:
                 "team_points": net,
                 "total_points": total,
                 "rank": entry.get("summary_overall_rank", row.get("overall_rank"))
-                if live_summary
+                if live_event and entry.get("summary_overall_rank") is not None
                 else row.get("overall_rank"),
                 "average": event.get("average_entry_score"),
                 "bot_points": bot,
@@ -299,7 +302,7 @@ def dashboard(store: Store) -> dict:
             + ", ".join(map(str, quality["gameweeks_with_market_fallback"]))
             + ". Those weeks use team ratings fitted to recent odds."
         )
-    if saved_state.get("approximate_prices"):
+    if state.get("approximate_prices"):
         warnings.append(
             "Some purchase prices are estimated; transfer budgets need checking on FPL."
         )
@@ -336,7 +339,7 @@ def dashboard(store: Store) -> dict:
             "bank": state.get("bank_tenths"),
             "free_transfers": state.get("free_transfers"),
             "chips_used": state.get("chips_used", []),
-            "source": state.get("source", "Saved recommendation"),
+            "source": lineup_state.get("source", "Saved recommendation"),
         },
         "next_event": {
             "gameweek": gw,

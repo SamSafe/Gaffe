@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -486,3 +486,115 @@ def test_second_dashboard_cannot_recover_another_dashboards_job(tmp_path, monkey
     assert read_json(job)["status"] == "running"
     with launch.dashboard_lock(folder):
         assert job.exists()
+
+
+def test_current_recommendation_uses_its_own_squad_after_deadline(populated):
+    store, folder, _, old, rec_dir = populated
+    old["gameweek"] = 2
+    write_json(folder / "state.json", old)
+    rec = read_json(rec_dir / "recommendation.json")
+    squad = [p for p in range(1001, 1016) if p != 1003] + [1016]
+    rec["context"]["state_before"] = {"squad": squad, "bank_tenths": 10, "free_transfers": 2}
+    write_json(rec_dir / "recommendation.json", rec)
+    view = dashboard(store)
+    assert set(view["current"]["squad"]) == set(squad)
+    assert view["current"]["captain"] is None
+    assert evaluate_plan(store, PlanRequest())["plan"]["bank"] == 10
+    assert next(p for p in view["players"] if p["id"] == 1004)["selling_price"] is None
+
+
+def test_null_live_summary_uses_history(populated):
+    store, folder, *_ = populated
+    entry = read_json(folder / "entry.json")
+    entry.update(current_event=2, summary_event_points=None, summary_overall_points=None,
+                 summary_overall_rank=None)
+    write_json(folder / "entry.json", entry)
+    row = dashboard(store)["performance"]["rows"][-1]
+    assert row["team_points"] == 39
+    assert row["total_points"] == 85
+    assert row["points_source"] == "Gameweek history"
+
+
+def test_closed_job_manager_rejects_refresh(tmp_path):
+    from fpl_bot.web.jobs import BusyError, JobManager
+    from fpl_bot.web.schemas import JobRequest
+
+    manager = JobManager(Store(tmp_path))
+    manager.close()
+    with patch("fpl_bot.web.jobs.subprocess.Popen") as launch:
+        with pytest.raises(BusyError):
+            manager.start(JobRequest(kind="refresh"), Preferences(team_id=1))
+        launch.assert_not_called()
+
+
+def test_opening_prices_use_entry_week_and_ignore_temporary_buys():
+    from fpl_bot.web.worker import opening_squad_prices
+
+    history = {"current": [{"event": 5}, {"event": 4}],
+               "chips": [{"event": 5, "name": "freehit"}]}
+    transfers = [{"event": 5, "element_in": 1, "element_in_cost": 70},
+                 {"event": 6, "element_in": 2, "element_in_cost": 80}]
+    elements = [{"id": i, "code": 100 + i} for i in (1, 2, 3)]
+    picks = [{"element": i} for i in (1, 2, 3)]
+    get = Mock(side_effect=[
+        {"history": [{"round": 1, "value": 50}, {"round": 4, "value": 55}]},
+        {"history": [{"round": 5, "value": 60}]},
+    ])
+    assert opening_squad_prices(elements, history, transfers, picks, {"103": 42}, get) == {1: 55}
+    assert get.call_count == 2
+
+
+def test_copying_an_old_archive_cannot_roll_back_player_data(tmp_path):
+    import os
+
+    store = Store(tmp_path, season=26)
+    raw = tmp_path / "data/raw/fpl_api"
+    old = raw / "2026-08-01/bootstrap-static.json"
+    new = raw / "2026-09-01/bootstrap-static.json"
+    events = [{"deadline_time": "2026-08-01T12:00:00Z"}]
+    write_json(new, {"events": events, "elements": [2]})
+    write_json(old, {"events": events, "elements": [1]})
+    os.utime(old, (1900000000, 1900000000))
+    assert store.bootstrap(None)["elements"] == [2]
+
+    snapshot = store.team_dir(1) / "snapshots/20261001T120000000000"
+    write_json(snapshot / "meta.json", {"refreshed_at": "2026-10-01T12:00:00Z"})
+    write_json(snapshot / "bootstrap.json", {"events": events, "elements": [3]})
+    assert store.bootstrap(snapshot)["elements"] == [3]
+
+
+def test_queued_job_cannot_launch_after_shutdown(tmp_path):
+    from fpl_bot.web.jobs import JobManager
+    from fpl_bot.web.schemas import JobRequest
+
+    manager = JobManager(Store(tmp_path))
+    request = JobRequest(kind="refresh")
+    prefs = Preferences(team_id=1)
+    with patch("fpl_bot.web.jobs.threading.Thread"):
+        queued = manager.start(request, prefs)
+        manager.close()
+    with patch("fpl_bot.web.jobs.subprocess.Popen") as launch:
+        manager._run(queued, request, prefs)
+        launch.assert_not_called()
+    assert manager.get(queued["id"])["status"] == "failed"
+
+
+def test_entry_without_a_saved_squad_uses_current_recommendation(populated):
+    store, folder, _, _, rec_dir = populated
+    (folder / "state.json").unlink()
+    rec = read_json(rec_dir / "recommendation.json")
+    squad = list(range(1001, 1016))
+    rec["context"]["state_before"] = {"squad": squad, "bank_tenths": 14, "free_transfers": 1}
+    write_json(rec_dir / "recommendation.json", rec)
+    assert set(dashboard(store)["current"]["squad"]) == set(squad)
+
+
+def test_last_saved_squad_stays_visible_while_next_forecast_is_pending(populated):
+    store, folder, _, state, rec_dir = populated
+    state["gameweek"] = 2
+    write_json(folder / "state.json", state)
+    (rec_dir / "recommendation.json").unlink()
+    view = dashboard(store)
+    assert len(view["current"]["squad"]) == 15
+    assert view["hold"] is None
+    assert view["team"]["bank"] is None

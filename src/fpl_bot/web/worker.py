@@ -31,6 +31,36 @@ def next_event(bootstrap):
     return next((e for e in bootstrap["events"] if timestamp(e["deadline_time"]) > now), None)
 
 
+def permanent_purchases(history, transfers):
+    chips = {c["event"]: c["name"] for c in history.get("chips", [])}
+    # Transfers in a Free Hit week are temporary and cannot set permanent cost basis.
+    latest_buy = {}
+    last_gw = max((row["event"] for row in history.get("current", [])), default=0)
+    for transfer in sorted(transfers, key=lambda t: t.get("time", "")):
+        if transfer["event"] > last_gw:
+            continue
+        if chips.get(transfer["event"]) != "freehit":
+            latest_buy[transfer["element_in"]] = transfer["element_in_cost"]
+    return latest_buy
+
+
+def opening_squad_prices(elements, history, transfers, picks, basis, get):
+    entry_week = min(row["event"] for row in history["current"])
+    bought = permanent_purchases(history, transfers)
+    codes = {element["id"]: str(element["code"]) for element in elements}
+    opening = {}
+    for pick in picks:
+        player = pick["element"]
+        if player in bought or codes[player] in basis:
+            continue
+        summary = get(f"element-summary/{player}")
+        for row in summary.get("history", []):
+            if row.get("round") == entry_week and row.get("value") is not None:
+                opening[player] = row["value"]
+                break
+    return opening
+
+
 def reconstruct_state(bootstrap, history, transfers, picks, previous_basis, opening_prices):
     """Public endpoints omit cost basis and FT. Reconstruct and flag unknown costs."""
     from fpl_bot.live.market_state import selling_price
@@ -51,14 +81,7 @@ def reconstruct_state(bootstrap, history, transfers, picks, previous_basis, open
         if c["name"] in chip_names
     ]
     elements = {e["id"]: e for e in bootstrap["elements"]}
-    # Transfers in a Free Hit week are temporary and cannot set permanent cost basis.
-    latest_buy = {}
-    last_gw = max((row["event"] for row in history.get("current", [])), default=0)
-    for transfer in sorted(transfers, key=lambda t: t.get("time", "")):
-        if transfer["event"] > last_gw:
-            continue
-        if chips.get(transfer["event"]) != "freehit":
-            latest_buy[transfer["element_in"]] = transfer["element_in_cost"]
+    latest_buy = permanent_purchases(history, transfers)
     result, basis, approximate = [], {}, []
     for pick in picks:
         element = elements[pick["element"]]
@@ -77,6 +100,7 @@ def reconstruct_state(bootstrap, history, transfers, picks, previous_basis, open
         "free_transfers": ft,
         "chips_used": used,
         "cost_basis": basis,
+        "cost_basis_version": 2,
         "approximate_prices": approximate,
         "source": "Public FPL history",
     }
@@ -115,7 +139,10 @@ def refresh(store: Store, team_id: int, refresh_odds: bool):
     basis = {
         p: v for p, v in basis.items() if int(p) not in previous_state.get("approximate_prices", [])
     }
-    if not basis and previous:
+    if previous_state.get("source") == "Public FPL history" and previous_state.get("cost_basis_version", 1) < 2:
+        # Earlier refreshes could cache a different gameweek's price as exact.
+        basis = {}
+    elif not basis and previous:
         reconstruction = read_json(previous / "state_reconstruction.json", {})
         states = [v for k, v in reconstruction.items() if k.startswith("state_for_gw")]
         basis = states[-1].get("cost_basis", {}) if states else {}
@@ -154,17 +181,10 @@ def refresh(store: Store, team_id: int, refresh_odds: bool):
         chip = next((c["name"] for c in history.get("chips", []) if c["event"] == latest), None)
         pick_gw = latest - 1 if chip == "freehit" else latest
         payload = get(f"entry/{team_id}/event/{pick_gw}/picks")
-        opening = {}
         progress(15, "Reconstructing bank, free transfers and purchase prices…")
-        for pick in payload["picks"]:
-            element = next(e for e in bootstrap["elements"] if e["id"] == pick["element"])
-            if str(element["code"]) not in basis and not any(
-                t["element_in"] == pick["element"] for t in transfers
-            ):
-                summary = get(f"element-summary/{pick['element']}")
-                rows = summary.get("history", [])
-                if rows:
-                    opening[pick["element"]] = rows[0]["value"]
+        opening = opening_squad_prices(
+            bootstrap["elements"], history, transfers, payload["picks"], basis, get
+        )
         state = reconstruct_state(bootstrap, history, transfers, payload["picks"], basis, opening)
         bank_row = next(r for r in history["current"] if r["event"] == pick_gw)
         state.update(gameweek=target["id"], bank_tenths=bank_row["bank"])
