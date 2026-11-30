@@ -54,7 +54,7 @@ def test_failed_request_keeps_what_was_fetched(tmp_path, monkeypatch):
 
     monkeypatch.setattr(fpl_market.httpx, "Client", Client)
     monkeypatch.setattr(fpl_market, "_today_dir", lambda source: tmp_path)
-    raw = json.loads(fpl_market.fetch_raw_element_summaries([1, 2, 3, 4], pause_s=0).read_text())
+    raw = json.loads(fpl_market.fetch_raw_element_summaries([1, 2, 3, 4], pause_s=0).read_text(encoding="utf-8"))
     assert raw["complete"] is False
     assert sorted(raw["history"]) == ["1", "2"]
 

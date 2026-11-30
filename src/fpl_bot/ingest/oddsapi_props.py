@@ -144,7 +144,7 @@ def fetch_raw_player_props(
             remaining = r.headers.get("x-requests-remaining", remaining)
             used = r.headers.get("x-requests-used", used)
 
-    raw_path.write_text(json.dumps(event_payloads, indent=2))
+    raw_path.write_text(json.dumps(event_payloads, indent=2), encoding="utf-8")
     priced = sum(1 for p in event_payloads if p.get("bookmakers"))
     raw_path.with_suffix(".meta.json").write_text(
         json.dumps(
@@ -161,7 +161,8 @@ def fetch_raw_player_props(
                 "used_requests": used,
             },
             indent=2,
-        )
+        ),
+        encoding="utf-8",
     )
     return raw_path
 
@@ -344,7 +345,7 @@ def parse_raw_player_props(raw_path: Path, season_id: int) -> dict[str, int]:
     of the same pull updates the price in place, while a later pull lands as a
     new snapshot.
     """
-    payloads = json.loads(raw_path.read_text())
+    payloads = json.loads(raw_path.read_text(encoding="utf-8"))
     counts = {
         "fact_player_odds": 0,
         "events_in_payload": len(payloads),
@@ -439,7 +440,8 @@ def parse_raw_player_props(raw_path: Path, season_id: int) -> dict[str, int]:
         # at one book shows up here as a block of misses.
         counts["distinct_unresolved_names"] = len(unresolved)
         raw_path.with_suffix(".unresolved.json").write_text(
-            json.dumps(sorted(unresolved), indent=2)
+            json.dumps(sorted(unresolved), indent=2),
+            encoding="utf-8",
         )
     return counts
 
@@ -550,7 +552,7 @@ def _raw_fetched_at(raw_path: Path) -> dt.datetime:
     meta_path = raw_path.with_suffix(".meta.json")
     if meta_path.exists():
         try:
-            meta = json.loads(meta_path.read_text())
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError):
             meta = {}
         parsed = _parse_api_timestamp(meta.get("fetched_at"))

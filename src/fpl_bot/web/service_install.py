@@ -40,7 +40,7 @@ WantedBy=default.target
 """
     path = Path.home() / ".config/systemd/user/gaffe.service"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body)
+    path.write_text(body, encoding="utf-8")
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
     if enable:
         subprocess.run(["systemctl", "--user", "enable", "--now", "gaffe.service"], check=True)

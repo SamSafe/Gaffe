@@ -73,7 +73,8 @@ def fetch_raw_element_summaries(element_ids: list[int], pause_s: float = 0.1) ->
                 "complete": complete,
                 "history": histories,
             }
-        )
+        ),
+        encoding="utf-8",
     )
     return raw_path
 
@@ -96,7 +97,7 @@ def elements_missing_market(season_id: int, element_ids: list[int]) -> list[int]
 
 def parse_raw_element_summaries(raw_path: Path, season_id: int) -> dict[str, int]:
     """Write market fields onto the latest player/fixture rows that lack them."""
-    histories = json.loads(raw_path.read_text())["history"]
+    histories = json.loads(raw_path.read_text(encoding="utf-8"))["history"]
     with session_scope() as s:
         element_to_pid = {
             int(r.fpl_element_id): int(r.player_id)

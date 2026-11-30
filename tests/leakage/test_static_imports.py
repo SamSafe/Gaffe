@@ -37,7 +37,7 @@ def _iter_python_files(root: pathlib.Path) -> Iterator[pathlib.Path]:
 
 
 def _is_empty_module(path: pathlib.Path) -> bool:
-    text = path.read_text().strip()
+    text = path.read_text(encoding="utf-8").strip()
     if not text:
         return True
     try:
@@ -48,7 +48,7 @@ def _is_empty_module(path: pathlib.Path) -> bool:
 
 
 def _imports_in(path: pathlib.Path) -> set[str]:
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

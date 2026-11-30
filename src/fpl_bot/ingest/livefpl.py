@@ -86,7 +86,7 @@ def parse_raw_livefpl(
     """
     if event_time is None:
         event_time = dt.datetime.now(dt.UTC).replace(second=0, microsecond=0)
-    html = raw_path.read_text()
+    html = raw_path.read_text(encoding="utf-8")
     counts = {
         "rows_seen": 0,
         "fact_eo_snapshot": 0,

@@ -18,7 +18,7 @@ from fpl_bot.features.goals import _resolved_pk_takers, _resolved_set_piece_play
 def test_committed_snapshot_matches_observations():
     root = Path(__file__).resolve().parents[2]
     render = runpy.run_path(str(root / "scripts/gen_set_piece_takers.py"))["render"]
-    assert render() == (root / "configs/set_piece_takers.yaml").read_text()
+    assert render() == (root / "configs/set_piece_takers.yaml").read_text(encoding="utf-8")
     earlier = yaml.safe_load(render(date(2026, 10, 1)))
     assert earlier[26]["Fulham"]["corner"] == ["Bobb"]
     assert manual_overrides.corner_takers(26, "Fulham") == ["Iwobi", "Bobb"]

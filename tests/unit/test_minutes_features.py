@@ -137,7 +137,7 @@ def test_no_raw_db_imports_in_minutes_features() -> None:
 
     here = pathlib.Path(__file__).parent.parent.parent
     src = here / "src" / "fpl_bot" / "features" / "minutes.py"
-    tree = ast.parse(src.read_text())
+    tree = ast.parse(src.read_text(encoding="utf-8"))
     forbidden = {"sqlalchemy", "fpl_bot.db.models", "fpl_bot.db.session", "psycopg"}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

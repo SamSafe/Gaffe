@@ -370,7 +370,7 @@ def test_unpriced_event_payload_is_a_db_free_no_op(tmp_path) -> None:
         }
     ]
     raw = tmp_path / "soccer_epl_player_props.json"
-    raw.write_text(json.dumps(payload))
+    raw.write_text(json.dumps(payload), encoding="utf-8")
 
     counts = oddsapi_props.parse_raw_player_props(raw, season_id=26)
     assert counts["fact_player_odds"] == 0
@@ -417,7 +417,7 @@ def test_priced_payload_resolves_players_and_prices(monkeypatch, tmp_path) -> No
         }
     ]
     raw = tmp_path / "soccer_epl_player_props.json"
-    raw.write_text(json.dumps(payload))
+    raw.write_text(json.dumps(payload), encoding="utf-8")
 
     monkeypatch.setattr(
         oddsapi_props,
@@ -441,7 +441,7 @@ def test_priced_payload_resolves_players_and_prices(monkeypatch, tmp_path) -> No
     assert counts["skipped_unresolved_player"] == 1  # the ambiguous "Torp"
     assert counts["distinct_unresolved_names"] == 1
     assert json.loads(
-        raw.with_suffix(".unresolved.json").read_text()
+        raw.with_suffix(".unresolved.json").read_text(encoding="utf-8")
     ) == ["Torp"]
 
     by_player = {row["player_id"]: row for row in inserted}

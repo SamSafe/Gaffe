@@ -83,7 +83,7 @@ def compute_retrospective(
     if not rec_path.exists():
         raise FileNotFoundError(f"No recommendation at {rec_path}")
 
-    rec = json.loads(rec_path.read_text())
+    rec = json.loads(rec_path.read_text(encoding="utf-8"))
     d = rec["decisions"]
 
     actual_pts, actual_minutes = _per_player_actuals_for_gw(season_id, gameweek)
@@ -184,6 +184,7 @@ def compute_retrospective(
                 "predicted_obj_value": decisions.objective_value,
             },
             indent=2,
-        )
+        ),
+        encoding="utf-8",
     )
     return actuals_path

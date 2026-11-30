@@ -272,13 +272,15 @@ def run_all_folds(out_dir: Path | None = None) -> list[FoldDiagnostics]:
 
     if out_dir:
         out_dir.mkdir(parents=True, exist_ok=True)
-        (out_dir / "cross_fold_summary.txt").write_text(table + "\n")
+        (out_dir / "cross_fold_summary.txt").write_text(table + "\n", encoding="utf-8")
         for d in folds:
             (out_dir / f"fold_{d.test_season}_decile.txt").write_text(
-                format_decile_table(d) + "\n"
+                format_decile_table(d) + "\n",
+                encoding="utf-8",
             )
             (out_dir / f"fold_{d.test_season}_per_gw_bias.txt").write_text(
-                format_per_gw_bias(d, top_n=38) + "\n"
+                format_per_gw_bias(d, top_n=38) + "\n",
+                encoding="utf-8",
             )
         print(f"  artifacts in {out_dir}")
 

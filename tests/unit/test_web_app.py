@@ -195,7 +195,7 @@ def test_live_entry_points_take_precedence_over_lagging_history(populated):
 
 def test_incomplete_forecast_archive_is_never_published(populated):
     store, _, _, _, rec_dir = populated
-    rec = json.loads((rec_dir / "recommendation.json").read_text())
+    rec = json.loads((rec_dir / "recommendation.json").read_text(encoding="utf-8"))
     rec["generated_at"] = (dt.datetime.now(dt.UTC) + dt.timedelta(hours=1)).isoformat()
     archive = (
         store.root
@@ -616,13 +616,13 @@ def test_recommend_honors_manual_budget_corrections(populated, tmp_path, monkeyp
     monkeypatch.setattr(settings, "live_state_overrides_path", config)
     blocks = {str(store.season): {str(gw): {str(team): {"bank_tenths": 0,
               "free_transfers": 2, "purchase_prices": {"1003": 45}}}}}
-    config.write_text(yaml.safe_dump(blocks))
+    config.write_text(yaml.safe_dump(blocks), encoding="utf-8")
     with pytest.raises(UserError, match="purchase prices"):
         recommend(store, team, 1)
 
     blocks[str(store.season)][str(gw - 1)] = {str(team): {"cost_basis": {"1004": 44, "1005": 20}}}
     original = yaml.safe_dump(blocks)
-    config.write_text(original)
+    config.write_text(original, encoding="utf-8")
     view = dashboard(store)
     assert view["team"]["bank"] == 0
     assert view["team"]["free_transfers"] == 2
@@ -647,7 +647,7 @@ def test_recommend_honors_manual_budget_corrections(populated, tmp_path, monkeyp
     with pytest.raises(SolverReached):
         recommend(store, team, 1)
     assert settings.live_state_overrides_path == config
-    assert config.read_text() == original
+    assert config.read_text(encoding="utf-8") == original
 
 
 @pytest.mark.parametrize("failed", [True, False])

@@ -146,13 +146,13 @@ def run_full_diagnostics(test_season: int = 24, n_iterations: int = 500) -> None
     text_pos = per_position_table(eval_df, positions_df)
     print("=== PER-POSITION ===")
     print(text_pos)
-    (RESULTS_DIR / "per_position_2024_25.txt").write_text(text_pos + "\n")
+    (RESULTS_DIR / "per_position_2024_25.txt").write_text(text_pos + "\n", encoding="utf-8")
 
     print()
     text_dec = decile_calibration_table(eval_df)
     print("=== DECILE CALIBRATION ===")
     print(text_dec)
-    (RESULTS_DIR / "decile_calibration_2024_25.txt").write_text(text_dec + "\n")
+    (RESULTS_DIR / "decile_calibration_2024_25.txt").write_text(text_dec + "\n", encoding="utf-8")
 
     print()
     print("=== CALIBRATION PLOT ===")

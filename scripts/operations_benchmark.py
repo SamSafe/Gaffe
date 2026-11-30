@@ -93,7 +93,9 @@ def main():
             for r in result.gw_records
         ],
     }
-    (output / "results.json").write_text(json.dumps(summary, indent=2, allow_nan=False))
+    (output / "results.json").write_text(
+        json.dumps(summary, indent=2, allow_nan=False), encoding="utf-8"
+    )
     pl.DataFrame(summary["weekly"]).write_parquet(output / "weekly.parquet")
     print(json.dumps({k: v for k, v in summary.items() if k != "weekly"}, indent=2), flush=True)
 

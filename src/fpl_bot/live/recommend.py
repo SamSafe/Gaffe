@@ -498,7 +498,8 @@ def generate_recommendation(
         if gw in target_horizon_gws
     ]
     (output_dir / "player_predictions.json").write_text(
-        json.dumps(forecast_rows, indent=2)
+        json.dumps(forecast_rows, indent=2),
+        encoding="utf-8",
     )
 
     md_path = output_dir / "recommendation.md"
@@ -639,7 +640,7 @@ def _write_json_sidecar(
         },
         "solve_meta": meta,
     }
-    path.write_text(json.dumps(out, indent=2, default=str))
+    path.write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
 
 
 def _player_label(pid: int, web_names: dict[int, str], positions: dict[int, str]) -> str:
@@ -770,4 +771,4 @@ def _write_markdown(
         if ctx.overrides["xpts_attenuator"]:
             lines.append(f"- Attenuated (doubtful): {len(ctx.overrides['xpts_attenuator'])} players")
 
-    path.write_text("\n".join(lines))
+    path.write_text("\n".join(lines), encoding="utf-8")

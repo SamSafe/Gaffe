@@ -80,7 +80,7 @@ def _team_override_blocks(*, season_id: int, team_id: int) -> dict[int, dict[str
     path = settings.live_state_overrides_path
     if not path.exists():
         return {}
-    raw = yaml.safe_load(path.read_text()) or {}
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     season_block = _as_int_key_map(_as_int_key_map(raw).get(season_id, {}))
     out: dict[int, dict[str, Any]] = {}
     for gw, gw_block in season_block.items():

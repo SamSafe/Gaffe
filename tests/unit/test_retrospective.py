@@ -13,7 +13,7 @@ def test_retrospective_uses_saved_bench_order_without_hindsight(tmp_path, monkey
         "chip_played": None, "hits": 0, "objective_value": 50.0,
         "bench_order": [13, 14, 15, 12],
     }
-    (tmp_path / "recommendation.json").write_text(json.dumps({"decisions": decisions}))
+    (tmp_path / "recommendation.json").write_text(json.dumps({"decisions": decisions}), encoding="utf-8")
     points = dict.fromkeys(range(1, 16), 2)
     points.update({5: 0, 13: 1, 14: 10})
     played = dict.fromkeys(range(1, 16), 90)
@@ -24,7 +24,7 @@ def test_retrospective_uses_saved_bench_order_without_hindsight(tmp_path, monkey
         "player_id": list(range(1, 16)), "position_code": positions,
     }))
     result = retrospective.compute_retrospective(season_id=26, gameweek=7, team_id=718959, output_dir=tmp_path)
-    actuals = json.loads(result.read_text())
+    actuals = json.loads(result.read_text(encoding="utf-8"))
     assert actuals["auto_subs"] == [[5, 13]]
     assert actuals["gw_points"] == 23
     assert actuals["bench_order_source"] == "saved_recommendation"

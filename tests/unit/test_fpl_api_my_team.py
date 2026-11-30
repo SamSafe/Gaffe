@@ -117,7 +117,8 @@ def test_parse_authenticated_my_team_uses_exact_prices_bank_and_ft(tmp_path) -> 
                     },
                 ],
             }
-        )
+        ),
+        encoding="utf-8",
     )
 
     inserted = parse_my_team(raw_path, season_id=99, gameweek=18, team_id=12345)
@@ -152,7 +153,8 @@ def test_parse_event_live_actuals_maps_elements_to_stable_players(tmp_path) -> N
                     {"id": 999, "stats": {"total_points": 2, "minutes": 45}},
                 ]
             }
-        )
+        ),
+        encoding="utf-8",
     )
 
     points, minutes, counts = parse_raw_fpl_event_live_actuals(
@@ -223,7 +225,8 @@ def test_parse_finalized_single_gw_event_live_into_match_rows(tmp_path) -> None:
                     },
                 ]
             }
-        )
+        ),
+        encoding="utf-8",
     )
 
     counts = parse_raw_fpl_event_live_matches(
@@ -261,7 +264,8 @@ def test_stale_vaastav_fixture_cannot_revert_finished_state(tmp_path) -> None:
         )
     (tmp_path / "fixtures.csv").write_text(
         "id,code,event,kickoff_time,team_h,team_a,finished\n"
-        "1,99001,1,2026-08-21T18:00:00Z,1,2,False\n"
+        "1,99001,1,2026-08-21T18:00:00Z,1,2,False\n",
+        encoding="utf-8",
     )
 
     _ingest_fixtures(tmp_path, season_id=99)

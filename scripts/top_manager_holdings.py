@@ -91,7 +91,7 @@ def main() -> None:
         },
     }
     path = f"data/live/top{args.top}_holdings_gw{args.gameweek}.json"
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1)
     print(f"\nwrote {path}")
 

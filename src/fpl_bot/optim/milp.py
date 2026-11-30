@@ -829,7 +829,7 @@ def solve_milp(
         #               or "Stopped on time - objective value ..."
         #               or "Infeasible"
         # Then: each var on its own line: "<idx> <name> <value> <reduced_cost>"
-        with open(sol_path) as f:
+        with open(sol_path, encoding="utf-8") as f:
             lines = f.read().splitlines()
         if not lines:
             return {

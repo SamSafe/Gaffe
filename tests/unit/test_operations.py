@@ -334,7 +334,7 @@ def test_service_keeps_virtualenv_interpreter(tmp_path, monkeypatch):
     monkeypatch.setattr(service_install.subprocess, "run", runner)
     unit = service_install.install(root)
     expected = str(root / ".venv/bin/python").replace("\\", "\\\\")
-    assert expected in unit.read_text()
+    assert expected in unit.read_text(encoding="utf-8")
     assert runner.call_count == 3
 
 
@@ -533,7 +533,7 @@ def test_odds_fetch_time_comes_from_match_odds_sidecars(tmp_path, monkeypatch):
         ("2026-10-20", "soccer_epl_player_props.meta.json", "2026-10-20T09:00:00+00:00"),
     ]:
         (tmp_path / "oddsapi" / day).mkdir(parents=True, exist_ok=True)
-        (tmp_path / "oddsapi" / day / name).write_text(json.dumps({"fetched_at": stamp}))
+        (tmp_path / "oddsapi" / day / name).write_text(json.dumps({"fetched_at": stamp}), encoding="utf-8")
     # Goalscorer pulls do not count as match odds.
     assert oddsapi.latest_fetch_time() == dt.datetime(2026, 10, 19, 5, 12, tzinfo=dt.UTC)
 

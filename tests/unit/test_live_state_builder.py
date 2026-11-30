@@ -108,7 +108,7 @@ def test_corrected_cost_basis_replaces_public_sell_price(tmp_path, monkeypatch):
 
     _insert_user_team(players=[(90001, 60, 1, True, False)], sell_prices={90001: 60})
     overrides = tmp_path / "overrides.yaml"
-    overrides.write_text("99:\n  5:\n    12345:\n      cost_basis:\n        90001: 55\n")
+    overrides.write_text("99:\n  5:\n    12345:\n      cost_basis:\n        90001: 55\n", encoding="utf-8")
     monkeypatch.setattr(settings, "live_state_overrides_path", overrides)
     monkeypatch.setattr(pit, "latest_team_and_price_per_player", lambda _: {90001: (1, 60)})
     assert load_user_sell_prices(season_id=99, gameweek=5, team_id=12345) == {90001: 57}
@@ -124,7 +124,8 @@ def test_corrected_cost_basis_carries_to_later_gameweeks(tmp_path, monkeypatch):
         "99:\n"
         "  4:\n    12345:\n      bank_tenths: 99\n      cost_basis:\n        90001: 55\n        90002: 60\n"
         "  5:\n    12345:\n      cost_basis:\n        90002: 66\n"
-        "  6:\n    12345:\n      cost_basis:\n        90001: 40\n"
+        "  6:\n    12345:\n      cost_basis:\n        90001: 40\n",
+        encoding="utf-8",
     )
     monkeypatch.setattr(settings, "live_state_overrides_path", overrides)
     monkeypatch.setattr(
@@ -159,7 +160,8 @@ def test_load_user_state_applies_local_override(tmp_path, monkeypatch):
       chips_used: [WC1, FH1]
       cost_basis:
         90000: 42
-""".strip()
+""".strip(),
+        encoding="utf-8",
     )
     monkeypatch.setattr(settings, "live_state_overrides_path", override_path)
     _insert_user_team(season_id=99, gameweek=5, team_id=12345)
@@ -265,7 +267,8 @@ def test_gw1_cold_start_still_honours_local_overrides(tmp_path, monkeypatch):
     in configs/live_state_overrides.yaml."""
     path = tmp_path / "overrides.yaml"
     path.write_text(
-        json.dumps({99: {1: {99999: {"bank_tenths": 3, "squad": [90000, 90001]}}}})
+        json.dumps({99: {1: {99999: {"bank_tenths": 3, "squad": [90000, 90001]}}}}),
+        encoding="utf-8",
     )
     monkeypatch.setattr(settings, "live_state_overrides_path", path)
     state = load_user_state(season_id=99, gameweek=1, team_id=99999)

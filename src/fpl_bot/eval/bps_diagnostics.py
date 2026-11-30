@@ -317,7 +317,8 @@ def run_full_diagnostics(test_season: int = 24, n_iterations: int = 200) -> None
     print("=== PER-POSITION ECE ===")
     print(pos_table)
     (RESULTS_DIR / f"per_position_ece_20{test_season}_{(test_season+1)%100:02d}.txt").write_text(
-        pos_table + "\n"
+        pos_table + "\n",
+        encoding="utf-8",
     )
 
     print()
@@ -325,7 +326,8 @@ def run_full_diagnostics(test_season: int = 24, n_iterations: int = 200) -> None
     print("=== PER-TIER BRIER ===")
     print(tier_table)
     (RESULTS_DIR / f"per_tier_brier_20{test_season}_{(test_season+1)%100:02d}.txt").write_text(
-        tier_table + "\n"
+        tier_table + "\n",
+        encoding="utf-8",
     )
 
     print()
@@ -333,7 +335,8 @@ def run_full_diagnostics(test_season: int = 24, n_iterations: int = 200) -> None
     print("=== RESIDUAL SOURCE VALUE ===")
     print(res_table)
     (RESULTS_DIR / f"residual_value_20{test_season}_{(test_season+1)%100:02d}.txt").write_text(
-        res_table + "\n"
+        res_table + "\n",
+        encoding="utf-8",
     )
 
     print()

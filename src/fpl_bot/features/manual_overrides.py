@@ -28,7 +28,7 @@ def _load_yaml(name: str) -> dict[str, Any]:
     path = CONFIG_DIR / name
     if not path.exists():
         return {}
-    with path.open() as f:
+    with path.open(encoding="utf-8") as f:
         loaded = yaml.safe_load(f)
     return loaded or {}
 

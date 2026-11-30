@@ -241,7 +241,7 @@ def ingest(
             meta = path.with_suffix(".meta.json")
             if meta.exists():
                 import json as _json
-                m = _json.loads(meta.read_text())
+                m = _json.loads(meta.read_text(encoding="utf-8"))
                 console.print(
                     f"  quota: remaining={m.get('remaining_requests')}  "
                     f"used={m.get('used_requests')}"
@@ -280,7 +280,7 @@ def ingest(
             meta = path.with_suffix(".meta.json")
             if meta.exists():
                 import json as _json
-                m = _json.loads(meta.read_text())
+                m = _json.loads(meta.read_text(encoding="utf-8"))
                 console.print(
                     f"  events: requested={m.get('events_requested')} "
                     f"priced={m.get('events_with_prices')} "

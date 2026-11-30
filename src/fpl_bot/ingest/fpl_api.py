@@ -127,7 +127,7 @@ def parse_raw_fpl_event_live_actuals(
     remains the per-match training source; this feed makes the live
     retrospective accurate while that mirror catches up.
     """
-    payload = json.loads(raw_path.read_text())
+    payload = json.loads(raw_path.read_text(encoding="utf-8"))
     with session_scope() as s:
         rows = s.execute(
             DimPlayerSeasonXref.__table__.select().where(
@@ -163,7 +163,7 @@ def parse_raw_fpl_event_live_matches(
     fixtures to prevent live, partial results entering training features.
     Vaastav can later add a newer bitemporal row for the same player/fixture.
     """
-    payload = json.loads(raw_path.read_text())
+    payload = json.loads(raw_path.read_text(encoding="utf-8"))
     with session_scope() as s:
         xref_rows = s.execute(
             DimPlayerSeasonXref.__table__.select().where(
@@ -340,7 +340,7 @@ def parse_raw_fpl_event_live_matches(
 
 def parse_raw_fpl_api(endpoint: str, raw_path: Path, season_id: int) -> dict[str, int]:
     """Parse a raw payload into typed records. Returns counts per table."""
-    payload = json.loads(raw_path.read_text())
+    payload = json.loads(raw_path.read_text(encoding="utf-8"))
     if endpoint == "bootstrap-static":
         return _parse_bootstrap_static(payload, season_id=season_id)
     if endpoint == "fixtures":
@@ -729,7 +729,7 @@ def parse_my_team(
 
     Returns the count of rows inserted.
     """
-    payload = json.loads(raw_path.read_text())
+    payload = json.loads(raw_path.read_text(encoding="utf-8"))
     picks = payload.get("picks", [])
     chips_used = _chips_used_from_payload(payload)
     bank_tenths, free_transfers = _bank_and_free_transfers(payload)
