@@ -15,14 +15,14 @@ same tier are roughly independent and can be tackled in any order.
 | # | Requirement | Status | Notes |
 |---|---|---|---|
 | 1 | Transfer rules + hit penalty | ✅ | MILP constraints; static prices (no price-change prediction; Phase 3.5 had this but it's not active). |
-| 2 | 25/26 chip rules (2× each WC/FH/BB/TC, half-split) | ✅ | [5df26fe](src/fpl_bot/optim/state.py). Heuristic scheduler picks GWs once at fold start. |
-| 3 | DefCon (FPL 25/26 defensive-contribution points) | ⚠️ MVP | [1b6b639](src/fpl_bot/eval/defcon_adjustment.py). PIT empirical rolling rate × 0.3 shrinkage, read from vaastav CSV. No DB schema, no predictor. |
+| 2 | 25/26 chip rules (2× each WC/FH/BB/TC, half-split) | ✅ | [5df26fe](../../src/fpl_bot/optim/state.py). Heuristic scheduler picks GWs once at fold start. |
+| 3 | DefCon (FPL 25/26 defensive-contribution points) | ⚠️ MVP | [1b6b639](../../src/fpl_bot/eval/defcon_adjustment.py). PIT empirical rolling rate × 0.3 shrinkage, read from vaastav CSV. No DB schema, no predictor. |
 | 4 | Injuries / availability | ⚠️ | Live: `status_code in (i/n/s/u)` drops; `d` attenuates by cop/100. Backtest: rolling-minutes filter. No expected-return date. |
 | 5 | Form (short-term) | ✅ | LightGBM features: rolling last-1/3/5 of pts, minutes, goals, assists, CS, saves. |
 | 6 | Past performances (long-term) | ✅ | Cross-season player_id (stable FPL `code`) + rolling features back to 2019. |
 | 7 | Ownership (EO) | ⚠️ Heuristic | `selected_by_percent` from FPL API in ρ-EO penalty. Not top-10k specifically. |
-| 8 | Captain blank-risk attenuator | ✅ (off by default) | [024e8aa](src/fpl_bot/eval/milp_backtest.py). Doesn't help on its own. |
-| 9 | Cold-start GW1-3 prior blend | ✅ | [5599118](src/fpl_bot/eval/milp_backtest.py). Last-5-GW prior-season actual pts. |
+| 8 | Captain blank-risk attenuator | ✅ (off by default) | [024e8aa](../../src/fpl_bot/eval/milp_backtest.py). Doesn't help on its own. |
+| 9 | Cold-start GW1-3 prior blend | ✅ | [5599118](../../src/fpl_bot/eval/milp_backtest.py). Last-5-GW prior-season actual pts. |
 | 10 | BPS simulator | 🛠 | `bps_rule_set` table empty; rules hard-coded for 24/25. Probably fine since FPL didn't change BPS in 25/26 (only added DefCon as a separate score). |
 | 11 | Goal/assist xPts model | ⚠️ | Works but chronic FWD under-prediction across all folds (-0.13 to -0.35). |
 | 12 | Clean sheet model | ⚠️ | Market-only fallback chosen (Phase 2.3); residual lift didn't pass acceptance gate. |
@@ -30,7 +30,7 @@ same tier are roughly independent and can be tackled in any order.
 | 14 | Bookmaker odds (goal probabilities) | ❌ | Internal Dixon-Coles used instead. Free APIs exist (Pinnacle, Betfair Exchange). |
 | 15 | Top-10k EO | ❌ | LiveFPL / FPLStatistics scrape needed. |
 | 16 | Set-piece taker rotation | ⚠️ | Manual penalty-taker list exists; no per-week rotation tracking. |
-| 17 | Suspension carry-over (yellow → 5/10/15) | ✅ | [`suspension_adjustment.py`](src/fpl_bot/eval/suspension_adjustment.py). PIT card-accounting zeroes banned player/GW preds. Measured +68 (25/26) / +86 (24/25). See Tier-3 close-out. |
+| 17 | Suspension carry-over (yellow → 5/10/15) | ✅ | [`suspension_adjustment.py`](../../src/fpl_bot/eval/suspension_adjustment.py). PIT card-accounting zeroes banned player/GW preds. Measured +68 (25/26) / +86 (24/25). See Tier-3 close-out. |
 | 18 | Price-change predictor | ⚠️ Built, not active | Phase 3.5 has a transfer-balance model; not wired into prediction pipeline. |
 | 19 | Manager rotation patterns | ❌ | Pep-style rotation isn't modeled. |
 | 20 | Fixture congestion (3-in-7) | ❌ | Each fixture treated independently. |
@@ -287,7 +287,7 @@ Larger than the original 5–15 pt estimate — 25/26 alone had 72 red cards.
 
 ### Measured negative (kept off)
 
-**FWD isotonic calibration** (`fwd_calibration`, [model #1b](src/fpl_bot/models/fwd_calibration.py)):
+**FWD isotonic calibration** (`fwd_calibration`, [model #1b](../../src/fpl_bot/models/fwd_calibration.py)):
 intended to correct the −0.57…−0.95 elite-FWD under-prediction, but
 measured **−27 pts on 25/26** (deterministic, seeded) — bending the whole
 FWD curve up distorts captaincy and nearly doubles mean solve time. Stays
