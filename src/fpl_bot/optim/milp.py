@@ -732,7 +732,12 @@ def build_milp(inputs: MilpInputs) -> ConcreteModel:
 
 def _cbc_binary_path() -> str:
     """Resolve the CBC binary bundled with `pulp` (added to deps for Phase 4
-    solver swap). Caching one-off; cheap to look up each call."""
+    solver swap). Caching one-off; cheap to look up each call.
+
+    PuLP 3.x warns that PULP_CBC_CMD and this bundled binary go away in 4.0,
+    so pyproject.toml pins pulp<4. Its replacement, `pulp[cbc]` (cbcbox) with
+    COIN_CMD, ships a different CBC build, so switching would change seeded
+    backtest results and needs a fresh baseline."""
     import pulp
     return pulp.PULP_CBC_CMD().path
 

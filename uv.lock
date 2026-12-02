@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -488,7 +488,7 @@ requires-dist = [
     { name = "polars", specifier = ">=1.0" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=3.7" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.1" },
-    { name = "pulp", marker = "extra == 'optim'", specifier = ">=2.8" },
+    { name = "pulp", marker = "extra == 'optim'", specifier = ">=2.8,<4" },
     { name = "pyarrow", marker = "extra == 'ml'", specifier = ">=15.0" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pydantic-settings", specifier = ">=2.3" },
