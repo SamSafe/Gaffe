@@ -1,0 +1,14 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "gaffe",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "Start-Gaffe.cmd"
+      ],
+      "port": 8080
+    }
+  ]
+}
