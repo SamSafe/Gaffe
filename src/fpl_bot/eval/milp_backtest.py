@@ -728,6 +728,7 @@ def backtest_season(
     fwd_calibration: bool = False,
     apply_suspension: bool = True,
     captain_minutes_attenuation: bool = False,
+    priced_eval_df: pl.DataFrame | None = None,
     unpriced_eval_df: pl.DataFrame | None = None,
     priced_weeks: int = 2,
     discount_horizon: bool = False,
@@ -755,7 +756,11 @@ def backtest_season(
     cache_dir.mkdir(parents=True, exist_ok=True)
     train_str = "_".join(str(s) for s in train_seasons)
     cache_path = cache_dir / f"season_{test_season}_train_{train_str}_{TRAINING_POLICY_VERSION}.parquet"
-    if walk_forward_chunk is not None:
+    if priced_eval_df is not None:
+        if walk_forward_chunk is not None:
+            raise ValueError("Cannot retrain a supplied forecast")
+        eval_df = priced_eval_df
+    elif walk_forward_chunk is not None:
         eval_df = _build_walk_forward_eval_df(
             test_season=test_season,
             train_seasons=train_seasons,
@@ -1044,7 +1049,7 @@ def backtest_season(
         # Scope the template to the season under test — otherwise the rho-EO
         # term penalises alignment with TODAY's ownership, which for a past
         # season is a different set of clubs and players entirely.
-        eo = eo_for_candidates(candidates, season_id=test_season)
+        eo = eo_for_candidates(candidates, season_id=test_season) if rho else {}
         teams_dict = {p: teams[p] for p in candidates if p in teams}
         positions_dict = {p: positions.get(p, "MID") for p in candidates}
 

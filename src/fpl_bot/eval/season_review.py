@@ -97,8 +97,82 @@ def score_bot(data, results, users, forecasts, positions):
     return rows
 
 
-def assess(store, team, *, replay=False):
-    folder = store.snapshot_dir(team)
+def diagnostics(errors, misses, events, users, bot):
+    """Compare experiment errors on identical observations and flag sustained increases."""
+    weekly = defaultdict(dict)
+    for name, observations in errors.items():
+        grouped = defaultdict(list)
+        for gw, value in observations:
+            grouped[gw].append(value)
+        for gw, values in grouped.items():
+            weekly[gw][name] = {"n": len(values), "mean": round(mean(values), 6)}
+
+    changes = {}
+    for name, observations in errors.items():
+        if name.startswith("goal_brier_market_") and name != "goal_brier_market_0":
+            baseline = "goal_brier_market_0"
+        elif "_brier_" in name and not name.endswith("_base"):
+            baseline = name.split("_brier_")[0] + "_brier_" + name.split("_")[0] + "_base"
+        else:
+            continue
+        if baseline not in errors:
+            continue
+        deltas = defaultdict(list)
+        for (gw, candidate), (week, base) in zip(observations, errors[baseline], strict=True):
+            if gw != week:
+                raise ValueError("Experiment and baseline cover different gameweeks")
+            deltas[gw].append(candidate - base)
+        changes[name] = {
+            "baseline": baseline,
+            "weeks": len(deltas),
+            "improved_weeks": sum(mean(d) < 0 for d in deltas.values()),
+            "mean_weekly_error_change": round(mean(mean(d) for d in deltas.values()), 6),
+        }
+
+    trends = {}
+    for name in errors:
+        weeks = sorted(g for g in weekly if name in weekly[g])
+        if len(weeks) < 6:
+            continue
+        recent = [weekly[g][name]["mean"] for g in weeks[-3:]]
+        prior = mean(weekly[g][name]["mean"] for g in weeks[-6:-3])
+        trends[name] = {
+            "weeks": weeks[-6:],
+            "previous_three": round(prior, 6),
+            "latest_three": round(mean(recent), 6),
+            "all_three_worse": all(v > prior for v in recent),
+        }
+
+    scored = {r["gw"]: r["bot"] for r in bot}
+    rows = []
+    for gw, e in sorted(events.items()):
+        rows.append(
+            {
+                "gw": gw,
+                "user_net": users.get(gw),
+                "bot_net": scored.get(gw),
+                "published_average": e.get("average_entry_score"),
+                "errors": weekly.get(gw, {}),
+                "largest_top30_misses": sorted(
+                    misses.get(gw, []), key=lambda r: abs(r["actual"] - r["forecast"]), reverse=True
+                )[:5],
+            }
+        )
+    return {"weekly": rows, "experiments": changes, "error_trends": trends}
+
+
+def save_review(store, team, snapshot, bootstrap):
+    """Publish the latest complete review alongside the finalized snapshot."""
+    if not any(e.get("data_checked") for e in bootstrap["events"]):
+        return
+    from fpl_bot.web.store import write_json
+
+    report = assess(store, team, snapshot=snapshot)
+    write_json(snapshot / "season_review.json", report)
+
+
+def assess(store, team, *, replay=False, snapshot=None):
+    folder = snapshot or store.snapshot_dir(team)
     if not folder:
         raise ValueError("No local season snapshot")
     bootstrap = read_json(folder / "bootstrap.json") or {}
@@ -125,6 +199,8 @@ def assess(store, team, *, replay=False):
         (f["event"], club) for f in fixtures.values() for club in (f["team_h"], f["team_a"])
     )
     errors = defaultdict(list)
+    misses = defaultdict(list)
+    names = {p["code"]: p.get("web_name") for p in bootstrap["elements"]}
     forecasts = {}
     experiments = []
     for gw, path in archives(store, team, events).items():
@@ -144,6 +220,14 @@ def assess(store, team, *, replay=False):
         else:
             for pid, x in sorted(forecasts[gw].items(), key=lambda item: -item[1])[:30]:
                 if pid in actual:
+                    misses[gw].append(
+                        {
+                            "player": names.get(pid),
+                            "player_id": pid,
+                            "forecast": round(x, 3),
+                            "actual": actual[pid]["stats"]["total_points"],
+                        }
+                    )
                     errors["top30_absolute_error"].append(
                         (gw, abs(x - actual[pid]["stats"]["total_points"]))
                     )
@@ -207,6 +291,7 @@ def assess(store, team, *, replay=False):
     data = Ledger(store, team).read()
     bot = score_bot(data, results, users, forecasts, positions) if data else []
     return {
+        **diagnostics(errors, misses, events, users, bot),
         "policy_replays": experiments,
         "finalized_weeks": sorted(results),
         "missed_bot_weeks": [r["gameweek"] for r in data["records"] if r["status"] == "missed"]

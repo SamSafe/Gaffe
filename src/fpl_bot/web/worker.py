@@ -289,6 +289,14 @@ def _refresh(store: Store, team_id: int, refresh_odds: bool, staging: Path):
     from fpl_bot.live.ledger import Ledger
 
     Ledger(store, team_id).reconcile(bootstrap, snapshot, dt.datetime.now(dt.UTC))
+    try:
+        from fpl_bot.eval.season_review import save_review
+
+        save_review(store, team_id, snapshot, bootstrap)
+    except Exception as error:
+        # A broken archive must not block the next pre-deadline forecast.
+        write_json(snapshot / "season_review.json", {"error": type(error).__name__})
+        progress(92, "Season review failed. Run gaffe live season-review to inspect the archive.")
     if refresh_odds:
         refresh_bookmaker_odds(store)
     progress(

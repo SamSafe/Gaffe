@@ -21,6 +21,13 @@ Gaffe estimates playing time, goals, assists, clean sheets and bonus points usin
 
 The Python implementation uses Polars and PostgreSQL for historical inputs, LightGBM for prediction, and Pyomo with CBC for optimization. [Prediction model](docs/design/phase2_5_joint_xpts.md) · [Squad optimizer](docs/design/phase3_deterministic_milp.md) · [Set-piece observations](configs/set_piece_observations.csv)
 
+## Reviewing forecasts
+
+After each refresh with finalized results, Gaffe saves a weekly error report.
+Run `uv run gaffe live season-review` to see the largest misses, experimental
+forecast comparisons and any sustained increases in error.
+[Scoring and strategy comparisons](docs/design/transfer_and_role_trials.md#automated-scoring)
+
 ## Historical benchmark
 
 Each evaluation trained on prior seasons and compared Gaffe with a buy-and-hold squad over 38 gameweeks, with chips disabled.

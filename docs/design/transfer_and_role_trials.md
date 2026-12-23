@@ -76,3 +76,53 @@ from GW2, GW4 and GW8, anytime goal Brier scores were .052940, .050702,
 These exploratory results cannot establish a season-long advantage. Keep
 experimental policies off until several independent gameweek blocks support
 better outcomes and the joint expected-points model is validated.
+
+## Automated scoring
+
+Once Gaffe has finalized results, every dashboard refresh writes
+`season_review.json` next to the snapshot's `history.json`. Read it with
+`uv run gaffe live season-review` to recompute from the current local data.
+There are no extra API calls. If an archive cannot be scored, the snapshot
+records the exception type and the forecast job can still proceed.
+
+Each weekly row includes the user's net points, any verified bot result and
+the published FPL average. These use different chip histories. The five largest
+absolute errors among the 30 highest forecasts identify which players to
+investigate. Weeks without those forecasts stay empty. The experiment summary
+compares each candidate with its own baseline on matching observations, then
+averages the differences across gameweeks with equal weight. Negative changes
+favor the candidate. The trend check flags a metric when each of the latest
+three scored weeks is worse than the mean of the preceding three scored weeks.
+It is a prompt to investigate and cannot change model settings.
+
+## Comparing full seasons
+
+The offline harness accepts two matching prediction exports for a complete
+season and uses the same PostgreSQL fixture, price and scoring history for all
+five strategies. Example for 2023/24 from PowerShell in the project root
+
+```powershell
+$dir = 'data/audits/2026-12-23'
+uv run python -m fpl_bot.eval.policy_comparison 23 "$dir/priced_23.parquet" "$dir/unpriced_ratings_23.parquet" $dir
+```
+
+The first file contains fixture predictions with bookmaker prices. The second
+uses team ratings in place of bookmaker prices. Training uses seasons 19
+through the year before the test season, 200 simulations and seed 42. A
+six-week optimizer uses the priced view for the first two weeks, ratings
+thereafter, a terminal weight of 0.8, no ownership penalty and no chips.
+Every strategy starts with the same 15 players and independently carries
+bank, purchase prices and free transfers forward. Roll keeps the opening
+squad and still chooses its lineup and captain every week.
+
+Each JSON result includes net weekly points, transfers excluding GW1,
+hit costs, captain and lineup regret, weekly standard deviation, and four-week
+player gains. Gains include hits and exclude incomplete windows. A blank
+counts as zero. These windows overlap and assume the moved players are held.
+Do not sum them to estimate the value of the strategy. Use net season totals.
+
+This is a retrospective comparison. Closing odds, season-wide club assignments
+and later fixtures' rolling player features may use information that arrived
+after a decision. Ratings are lagged relative to the fixture, so they can also
+postdate early planning decisions. The optimizer applies the current transfer
+rules across all years. The output keeps the historical provenance warning.
