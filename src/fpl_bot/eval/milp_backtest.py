@@ -730,6 +730,9 @@ def backtest_season(
     captain_minutes_attenuation: bool = False,
     unpriced_eval_df: pl.DataFrame | None = None,
     priced_weeks: int = 2,
+    discount_horizon: bool = False,
+    prefer_roll: bool = False,
+    always_roll: bool = False,
 ) -> BacktestSeasonResult:
     """Run rolling MILP backtest for one test season.
 
@@ -1077,6 +1080,8 @@ def backtest_season(
             chip_schedule=chip_schedule,
             captain_attenuator=captain_attenuator,
             transfer_penalty=transfer_penalty,
+            discount_horizon=discount_horizon,
+            hold_first_week=always_roll and bool(state.squad),
             captain_predictions=None if captain_postprocess else captain_predictions,
         )
 
@@ -1094,7 +1099,12 @@ def backtest_season(
         # the 1% MIP gap in solve_milp (not a time-limit bump).
         time_limit = 180 if not state.squad else 120
         try:
-            decisions, meta = solve_rolling_horizon(inputs, time_limit_s=time_limit)
+            if prefer_roll and not always_roll:
+                from fpl_bot.optim.transfer_review import review_moves
+
+                decisions, meta = review_moves(inputs, time_limit_s=time_limit, prefer_roll=True)
+            else:
+                decisions, meta = solve_rolling_horizon(inputs, time_limit_s=time_limit)
         except Exception as exc:
             result.validity_feasibility = False
             result.validity_failures.append(f"GW{gw}: solver failed ({exc})")

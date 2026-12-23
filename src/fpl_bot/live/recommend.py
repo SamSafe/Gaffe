@@ -124,6 +124,7 @@ def generate_recommendation(
     output_dir: Path | None = None,
     state_override: BacktestState | None = None,
     compare_hold: bool = True,
+    discount_horizon: bool = False,
     news_trial=None,
 ) -> tuple[Path, Path]:
     """Run the full Phase 6 pipeline and write recommendation files.
@@ -214,6 +215,7 @@ def generate_recommendation(
                     expected_minutes_by_pgw=expected_minutes,
                     n_iterations=n_iterations,
                     seed=42,
+                    keep_draws=True,
                     prop_shadow_out=shadow_dir / "player_prop_shadow.parquet",
                     news_trial=news_trial,
                 )
@@ -435,14 +437,14 @@ def generate_recommendation(
         chip_schedule=chip_schedule,
     )
 
-    decisions, meta = solve_rolling_horizon(inputs, time_limit_s=180)
-    if (
-        compare_hold
-        and decisions.transferred_in
-        and decisions.chip_played not in {"WC1", "WC2", "FH1", "FH2"}
-    ):
-        meta["hold_comparison"] = _hold_comparison(inputs, meta)
+    inputs.discount_horizon = discount_horizon
+    if compare_hold:
+        from fpl_bot.optim.transfer_review import review_moves
 
+        decisions, meta = review_moves(inputs, time_limit_s=180, frame=eval_df)
+    else:
+        decisions, meta = solve_rolling_horizon(inputs, time_limit_s=180)
+    meta["discount_horizon"] = discount_horizon
     meta["rho"] = rho
     meta["alpha"] = alpha
     meta["beta"] = beta
@@ -491,7 +493,7 @@ def generate_recommendation(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     if eval_df is not None:
-        eval_df.write_parquet(output_dir / "fixture_predictions.parquet")
+        eval_df.drop("point_draws", strict=False).write_parquet(output_dir / "fixture_predictions.parquet")
     forecast_rows = [
         {"player_id": pid, "gameweek": gw, "expected_points": value}
         for (pid, gw), value in sorted(pred_by_pgw_filtered.items())
@@ -576,28 +578,6 @@ def generate_recommendation(
             else:
                 record(label, plan)
     return md_path, json_path
-
-
-def _hold_comparison(inputs: MilpInputs, meta: dict) -> dict | None:
-    """Modelled horizon value of this week's moves over rolling the transfer.
-
-    Both solves stop within CBC's 1% relative gap, so differences inside that
-    tolerance do not separate the two plans.
-    """
-    try:
-        _, hold_meta = solve_rolling_horizon(
-            replace(inputs, hold_first_week=True), time_limit_s=120
-        )
-    except RuntimeError:
-        return None
-    plan, hold = float(meta["objective"]), float(hold_meta["objective"])
-    return {
-        "plan_objective": round(plan, 2),
-        "hold_objective": round(hold, 2),
-        "gain": round(plan - hold, 2),
-        "tolerance": round(0.01 * max(abs(plan), abs(hold)), 2),
-        "weeks": len(inputs.horizon_weeks),
-    }
 
 
 def _write_json_sidecar(
@@ -725,6 +705,20 @@ def _write_markdown(
     lines.append("")
 
     lines.append("## Transfers")
+    review = meta.get("hold_comparison")
+    if review:
+        lines.append(f"Plan minus rolling over {review['weeks']} weeks is {review['gain']:+.2f} objective points.")
+        if not review["beats_roll_bound"]:
+            lines.append("The solver could not establish that moving beats rolling.")
+        sim = review.get("simulation")
+        if sim:
+            lines.append(
+                f"Across {sim['draws']} paired simulations, moving wins {sim['profit']:.1%} "
+                f"and ties {sim['tie']:.1%}. Mean gain {sim['mean']:+.2f} points, "
+                f"10th to 90th percentile {sim['p10']:+.1f} to {sim['p90']:+.1f}. "
+                "Fixed lineups include hits and chips, before auto-subs and forecast corrections."
+            )
+
     if decisions.transferred_in or decisions.transferred_out:
         for p in sorted(decisions.transferred_out):
             lines.append(f"- OUT: {_player_label(p, web_names, positions)}  (sell £{sell_prices.get(p, 0)/10:.1f}m)")

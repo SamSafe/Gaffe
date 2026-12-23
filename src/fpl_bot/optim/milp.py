@@ -109,6 +109,7 @@ class MilpInputs:
     # Baseline for "is this week's move worth it": forbid buys in the first
     # week only. Later weeks stay free, so the rolled free transfer keeps its value.
     hold_first_week: bool = False
+    discount_horizon: bool = False
 
 
 def _gw_in_first_half(gw: int) -> bool:
@@ -609,6 +610,14 @@ def build_milp(inputs: MilpInputs) -> ConcreteModel:
     else:
         term_coefs = dict.fromkeys(P, 0.0)
 
+    if inputs.discount_horizon and inputs.use_saa:
+        raise ValueError("Horizon discounting requires the deterministic optimizer")
+    weights = (1.0, 0.95, 0.85, 0.75, 0.65, 0.55)
+    weight = {
+        w: weights[min(i, len(weights) - 1)] if inputs.discount_horizon else 1.0
+        for i, w in enumerate(inputs.horizon_weeks)
+    }
+
     def _obj_deterministic(m):
         # Per (player, week): main multiplier mult_main = y + c (XI + captain extra)
         # gets EO-adjusted. Chip bonuses (tc_bonus, bb_bonus) are weekly aggregates
@@ -625,24 +634,24 @@ def build_milp(inputs: MilpInputs) -> ConcreteModel:
                 return capt_pred.get((p, w), pred.get((p, w), 0.0))
             return pred.get((p, w), 0.0)
         rolling = sum(
-            m.y[p, w] * pred.get((p, w), 0.0)
-            + m.c[p, w] * _capt_pred(p, w) * capt_atten.get(p, 1.0)
+            weight[w] * (m.y[p, w] * pred.get((p, w), 0.0)
+                         + m.c[p, w] * _capt_pred(p, w) * capt_atten.get(p, 1.0))
             for p in m.P
             for w in m.W
         )
         eo_term = sum(
-            inputs.rho
+            weight[w] * inputs.rho
             * eo.get(p, 0.0)
             * pred.get((p, w), 0.0)
             * (m.y[p, w] + m.c[p, w])
             for p in m.P
             for w in m.W
         )
-        chip_bonus = sum(m.tc_bonus[w] + m.bb_bonus[w] for w in m.W)
-        hits = sum(HIT_COST * m.ht[w] for w in m.W)
-        terminal = sum(term_coefs.get(p, 0.0) * m.x[p, last_w] for p in m.P)
+        chip_bonus = sum(weight[w] * (m.tc_bonus[w] + m.bb_bonus[w]) for w in m.W)
+        hits = sum(weight[w] * HIT_COST * m.ht[w] for w in m.W)
+        terminal = weight[last_w] * sum(term_coefs.get(p, 0.0) * m.x[p, last_w] for p in m.P)
         transfer_pen = inputs.transfer_penalty * sum(
-            m.bin[p, w]
+            weight[w] * m.bin[p, w]
             for p in m.P
             for w in m.W
             if w not in transfer_penalty_exempt_gws
@@ -845,13 +854,18 @@ def solve_milp(
         header = lines[0]
         m_obj = re.search(r"objective value (-?\d+\.?\d*)", header)
         objective = float(m_obj.group(1)) if m_obj else None
-        if "Infeasible" in header or "Unbounded" in header or objective is None:
+        if "Infeasible" in header or "Unbounded" in header or "no integer solution" in header.lower() or objective is None:
             return {
                 "status": "no_feasible_solution",
                 "termination": header.split(" -")[0].strip(),
                 "objective": None,
             }
-        is_optimal = "Optimal" in header
+        bound = re.search(r"Upper bound:\s+([-+0-9.eE]+)", result.stdout)
+        # CBC rounds the printed upper bound to three decimals.
+        upper = float(bound[1]) + 0.0005 if bound else None
+        is_optimal = header.startswith("Optimal -")
+        if is_optimal and upper is None:
+            upper = objective
         termination = "optimal" if is_optimal else "feasible"
 
         # Parse col values (each line: "<idx> <name> <value> <rc>")
@@ -894,6 +908,7 @@ def solve_milp(
             "status": "ok",
             "termination": termination,
             "objective": objective,
+            "upper_bound": upper,
         }
     except subprocess.TimeoutExpired:
         return {
@@ -976,11 +991,32 @@ def solve_rolling_horizon(
     *,
     time_limit_s: int = 120,
     random_seed: int | None = DEFAULT_CBC_SEED,
+    mip_rel_gap: float = 0.01,
+    capture_path: bool = False,
 ) -> tuple[GwDecisions, dict]:
     """End-to-end: build, solve, extract first-week decisions."""
     model = build_milp(inputs)
-    meta = solve_milp(model, time_limit_s=time_limit_s, random_seed=random_seed)
+    meta = solve_milp(model, time_limit_s=time_limit_s, random_seed=random_seed, mip_rel_gap=mip_rel_gap)
     if meta["termination"] not in ("optimal", "feasible"):
         raise RuntimeError(f"MILP failed: {meta}")
     decisions = extract_decisions(model, inputs)
+    if capture_path:
+        meta["path"] = _scoring_path(model, inputs)
     return decisions, meta
+
+
+def _scoring_path(model, inputs: MilpInputs) -> list[dict]:
+    """Keep only the scoring multipliers and hits needed for paired simulations."""
+    return [
+        {
+            "gw": w,
+            "hits": round(model.ht[w].value),
+            "multipliers": {
+                p: 1 + round(model.c[p, w].value) * (1 + round(model.z_tc[w].value))
+                for p in inputs.candidates
+                if model.y[p, w].value > 0.5
+                or (model.z_bb[w].value > 0.5 and model.x[p, w].value > 0.5)
+            },
+        }
+        for w in inputs.horizon_weeks
+    ]

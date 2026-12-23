@@ -413,10 +413,13 @@ def recommend(store: Store, team_id: int, horizon: int):
             output_dir=staging,
             news_trial=trial if reports else None,
         )
+    from fpl_bot.live.role_trial import forecast_trial
     from fpl_bot.live.workload import comparison
 
     workload = comparison(store, staging / "fixture_predictions.parquet", target["id"], timestamp(target["deadline_time"]))
+    roles = forecast_trial(folder, staging, target, workload, dt.datetime.now(dt.UTC), trial.rows) if folder else []
     write_json(staging / "team_news_trial.json", {
+        "role_trial": roles,
         "workload": workload,
         "started_at": stamp, "finished_at": dt.datetime.now(dt.UTC).isoformat(),
         "deadline": target["deadline_time"], "reports": reports, "rows": trial.rows,

@@ -813,6 +813,7 @@ def run_predict_only(
     market_weight: float | None = None,
     prop_odds_as_of: dt.datetime | None = None,
     prop_shadow_out: Path | None = None,
+    keep_draws: bool = False,
     news_trial=None,
     minutes_split: MinutesSplitMode = MINUTES_SPLIT_DEFAULT,
     saves_mode: SavesMode = SAVES_MODE_DEFAULT,
@@ -1023,13 +1024,17 @@ def run_predict_only(
     for fix_inputs in fixture_inputs_iter(prepared):
         constraints = (news_trial.constraints(fix_inputs, expected_minutes_by_pgw or {}, availability_by_pgw)
                        if news_trial else [])
-        if constraints:
-            draws = []
-            df = simulator.simulate_fixture(fix_inputs, track_minutes=True, record_draws=draws)
+        draws = []
+        result = simulator.simulate_fixture(
+            fix_inputs, track_minutes=bool(constraints),
+            record_draws=draws if constraints else None, return_raw_xpts_samples=keep_draws,
+        )
+        df = result[0] if isinstance(result, tuple) else result
+        if constraints and news_trial is not None:
             news_trial.compare(simulator, fix_inputs, df, constraints, draws)
             df = df.drop("expected_minutes", "p_minutes_zero", "p_minutes_short", "p_minutes_full")
-        else:
-            df = simulator.simulate_fixture(fix_inputs)
+        if isinstance(result, tuple) and not df.is_empty():
+            df = df.with_columns(pl.Series("point_draws", result[1].astype("int16")))
         if not df.is_empty():
             df = df.with_columns(pl.lit(fix_inputs.fixture_id).alias("fixture_id"))
             sim_rows.append(df)
@@ -1048,7 +1053,8 @@ def run_predict_only(
                 )
             ).all()
         }
-    out = simulator_predictions.select("player_id", "fixture_id", "e_xpts", "p_xpts_ge_6")
+    extra = ["point_draws"] if keep_draws else []
+    out = simulator_predictions.select("player_id", "fixture_id", "e_xpts", "p_xpts_ge_6", *extra)
     out = out.with_columns(
         # placeholders for the deterministic+naive baselines used downstream
         pl.col("e_xpts").alias("e_xpts_naive"),
@@ -1090,7 +1096,7 @@ def run_predict_only(
         "player_id", "fixture_id", "e_xpts", "p_xpts_ge_6",
         "e_xpts_naive", "e_xpts_position", "total_points", "kickoff_utc",
         "gameweek", "p_minutes_zero", "p_minutes_short", "p_minutes_full",
-        "p_appearance", "expected_minutes", "lambda_goals_per_90", "lambda_assists_per_90",
+        "p_appearance", "expected_minutes", "lambda_goals_per_90", "lambda_assists_per_90", *extra,
     )
 
 

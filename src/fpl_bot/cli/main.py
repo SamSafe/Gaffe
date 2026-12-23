@@ -481,9 +481,27 @@ def live_ingest(
     console.print(f"  fact_user_team_snapshot: {n}")
 
 
+@live_app.command("season-review")
+def season_review(
+    team_id: Annotated[int | None, typer.Option("--team-id", envvar="FPL_TEAM_ID")] = None,
+    season_id: int = settings.current_season_id,
+    replay: bool = False,
+) -> None:
+    """Score finalized local forecasts and the independent bot, optionally replaying transfers."""
+    from fpl_bot.eval.season_review import assess
+    from fpl_bot.web.store import Store
+
+    store = Store(season=season_id)
+    team = team_id or store.preferences().team_id
+    if not team:
+        raise typer.BadParameter("Supply --team-id")
+    console.print_json(data=assess(store, team, replay=replay))
+
+
 @live_app.command("recommend")
 def live_recommend(
     gameweek: Annotated[int, typer.Option("--gameweek")],
+    discount_horizon: Annotated[bool, typer.Option("--discount-horizon")] = False,
     team_id: Annotated[int | None, typer.Option("--team-id", envvar="FPL_TEAM_ID")] = None,
     rho: Annotated[float, typer.Option("--rho", min=0.0, help="Ownership penalty; 0 maximizes expected points")] = 0.0,
     season_id: Annotated[int, typer.Option("--season-id")] = settings.current_season_id,
@@ -493,11 +511,15 @@ def live_recommend(
 ) -> None:
     """Run Phase 5 stack + status overrides; emit markdown + JSON recommendation."""
     team_id = _resolve_team_id(team_id)
+    from pathlib import Path
+
     from fpl_bot.live.recommend import generate_recommendation
 
     ts = [int(s) for s in train_seasons.split(",") if s.strip()]
     md_path, json_path = generate_recommendation(
-        season_id=season_id, gameweek=gameweek, team_id=team_id, train_seasons=ts, rho=rho
+        season_id=season_id, gameweek=gameweek, team_id=team_id, train_seasons=ts, rho=rho,
+        discount_horizon=discount_horizon,
+        output_dir=Path(f"data/audits/discount/{season_id}/{team_id}/{gameweek}") if discount_horizon else None,
     )
     console.print(f"[green]wrote {md_path}[/green]")
     console.print(f"[green]wrote {json_path}[/green]")
