@@ -27,6 +27,7 @@ def select_candidates(
     current_squad: set[int] | None = None,
     top_n_per_position: int = DEFAULT_TOP_N_BY_POSITION,
     cheap_k_per_position: int = DEFAULT_CHEAP_K_BY_POSITION,
+    historical_market: pl.DataFrame | None = None,
 ) -> set[int]:
     """Returns the set of candidate player_ids for the MILP solve."""
     if horizon_predictions.is_empty():
@@ -38,7 +39,7 @@ def select_candidates(
     )
 
     # Join positions and current price
-    positions_df = pit.all_player_positions()
+    positions_df = pit.all_player_positions() if historical_market is None else historical_market
     horizon_total = horizon_total.join(positions_df, on="player_id", how="left").drop_nulls(
         "position_code"
     )
@@ -72,11 +73,14 @@ def select_candidates(
             if pid is not None:
                 candidates.add(pid)
 
-    # K cheapest per position (bench fillers / BB enablers). Use price from
-    # the latest fact_player_status snapshot.
-    cheapest = _cheapest_k_per_position(cheap_k_per_position)
-    for pids in cheapest.values():
-        candidates.update(pids)
+    if historical_market is None:
+        for pids in _cheapest_k_per_position(cheap_k_per_position).values():
+            candidates.update(pids)
+    else:
+        priced = historical_market.drop_nulls("price_tenths").sort(["price_tenths", "player_id"])
+        for pos in POSITIONS:
+            cheapest = priced.filter(pl.col("position_code") == pos).head(cheap_k_per_position)
+            candidates.update(cheapest["player_id"].to_list())
 
     return candidates
 

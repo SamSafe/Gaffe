@@ -99,7 +99,11 @@ It is a prompt to investigate and cannot change model settings.
 
 The offline harness accepts two matching prediction exports for a complete
 season and uses the same PostgreSQL fixture, price and scoring history for all
-five strategies. Example for 2023/24 from PowerShell in the project root
+five strategies. The shortlist and squad constraints use each season’s
+Vaastav `players_raw.csv` positions and that gameweek’s prices. Player codes
+connect seasons. Assistant manager slots are excluded. The underlying forecast
+exports may still reflect later position data. Example for 2023/24 from
+PowerShell in the project root
 
 ```powershell
 $dir = 'data/audits/2026-12-23'

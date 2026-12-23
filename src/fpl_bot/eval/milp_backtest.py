@@ -728,6 +728,7 @@ def backtest_season(
     fwd_calibration: bool = False,
     apply_suspension: bool = True,
     captain_minutes_attenuation: bool = False,
+    season_positions: dict[int, str] | None = None,
     priced_eval_df: pl.DataFrame | None = None,
     unpriced_eval_df: pl.DataFrame | None = None,
     priced_weeks: int = 2,
@@ -894,7 +895,9 @@ def backtest_season(
     # Resolve team_id per player and prices per (player, gw)
     teams = _team_id_per_player_for_season(test_season, all_players)
     prices_by_pgw = _per_player_per_gw_prices(test_season, all_players)
-    positions = pit.all_player_positions().to_pandas().set_index("player_id")["position_code"].to_dict()
+    positions = season_positions
+    if positions is None:
+        positions = pit.all_player_positions().to_pandas().set_index("player_id")["position_code"].to_dict()
 
     # Drop players with missing position or team
     valid_players = [p for p in all_players if p in positions and p in teams]
@@ -982,7 +985,15 @@ def backtest_season(
 
         # Candidate filter using horizon predictions + current squad
         horizon_pred = view_df.filter(pl.col("gameweek").is_in(horizon_gws))
+        historical_market = None
+        if season_positions is not None:
+            historical_market = pl.DataFrame({
+                "player_id": valid_players,
+                "position_code": [positions[p] for p in valid_players],
+                "price_tenths": [prices_by_pgw.get((p, gw)) for p in valid_players],
+            })
         candidates_set = select_candidates(
+            historical_market=historical_market,
             season_id=test_season,
             horizon_predictions=horizon_pred,
             current_squad=set(state.squad),

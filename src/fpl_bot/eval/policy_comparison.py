@@ -84,7 +84,19 @@ def summarize(result, actual):
     }
 
 
+def roster_positions(path):
+    """FPL player codes persist across years. Element IDs and positions can change."""
+    codes = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
+    rows = pl.read_csv(path, columns=["code", "element_type"]).select("code", "element_type")
+    if rows["code"].n_unique() != rows.height:
+        raise ValueError("Duplicate player codes in season roster")
+    # 2024/25 also listed assistant managers, who cannot occupy a player slot.
+    return {pid: codes[pos] for pid, pos in rows.iter_rows() if pos in codes}
+
+
 def compare(season, priced, ratings, destination, policies=POLICIES):
+    from fpl_bot.config import settings
+
     keys = ["fixture_id", "player_id", "total_points"]
     if priced.select("fixture_id", "player_id").is_duplicated().any():
         raise ValueError("Duplicate player-fixture")
@@ -98,6 +110,15 @@ def compare(season, priced, ratings, destination, policies=POLICIES):
             or frame["kickoff_utc"].max().year != 2001 + season
         ):
             raise ValueError("Forecast season mismatch")
+    roster = (
+        settings.raw_dir
+        / "vaastav"
+        / "Fantasy-Premier-League"
+        / "data"
+        / f"20{season}-{season + 1}"
+        / "players_raw.csv"
+    )
+    positions = roster_positions(roster)
     actual = _per_player_per_gw_actuals(priced)
     opening = None
     for policy in policies:
@@ -109,6 +130,7 @@ def compare(season, priced, ratings, destination, policies=POLICIES):
             alpha=0.8,
             beta=0.0,
             horizon=6,
+            season_positions=positions,
             priced_eval_df=priced,
             unpriced_eval_df=ratings,
             priced_weeks=2,
