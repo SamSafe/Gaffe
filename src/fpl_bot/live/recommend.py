@@ -125,6 +125,7 @@ def generate_recommendation(
     state_override: BacktestState | None = None,
     compare_hold: bool = True,
     discount_horizon: bool = False,
+    discount_deadline: dt.datetime | None = None,
     news_trial=None,
 ) -> tuple[Path, Path]:
     """Run the full Phase 6 pipeline and write recommendation files.
@@ -577,7 +578,37 @@ def generate_recommendation(
                 news_trial.skipped.append(f"{label} squad comparison unavailable: {exc}")
             else:
                 record(label, plan)
+    if discount_deadline and not discount_horizon and len(horizon_gws) > 1:
+        _discount_trial(inputs, eval_df, discount_deadline, json_path, ctx)
     return md_path, json_path
+
+
+def _discount_trial(inputs, frame, deadline, baseline, ctx):
+    """Use the same solver budget and inputs without changing the published decision."""
+    from fpl_bot.optim.transfer_review import review_moves
+
+    output = baseline.with_name("discount.json")
+    # Two solves (180 + 120 seconds), two 30-second refinements and I/O.
+    if (deadline - dt.datetime.now(dt.UTC)).total_seconds() < 390:
+        output.write_text(json.dumps({"skipped": "Too close to deadline"}), encoding="utf-8")
+        return
+    try:
+        plan, meta = review_moves(
+            replace(inputs, discount_horizon=True), time_limit_s=180, frame=frame
+        )
+        meta["discount_horizon"] = True
+        _write_json_sidecar(
+            output,
+            ctx,
+            plan,
+            meta,
+            inputs.positions,
+            inputs.buy_prices,
+            inputs.sell_prices,
+            inputs.predictions,
+        )
+    except Exception as exc:
+        output.write_text(json.dumps({"skipped": type(exc).__name__}), encoding="utf-8")
 
 
 def _write_json_sidecar(

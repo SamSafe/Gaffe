@@ -24,6 +24,28 @@ They have not been calibrated against live outcomes.
 The existing expected weekly total already subtracts hits. The dashboard
 now uses it directly. Historic artifacts are unchanged.
 
+## Prospective discount comparison
+
+Each dashboard recommendation with at least two forecast weeks also solves
+the same manager decision with horizon discounting. Both use the same player
+predictions, starting squad, chip schedule, candidate pool and transfer
+review budget. The baseline remains the recommendation. The comparison
+does not change the independent bot ledger or carry an experimental squad
+into the next week.
+
+Look for `discount.json` next to `recommendation.json` in the completed
+gameweek archive. A trial starting less than 390 seconds before the deadline
+is skipped to leave time for publishing the recommendation. A failed trial
+records the exception type. The dashboard can take up to about six extra
+minutes per forecast when both policies need transfer reviews.
+
+After results are finalized, `season-review` reports `discount_comparison`.
+It selects the latest complete matching pair saved before each deadline,
+scores both squads with hits, chips, automatic substitutions and vice-captain
+replacement, and reports the weekly and cumulative net difference. Positive
+values favor discounting. Weeks with missing player results are excluded.
+An empty comparison has a null total. No historical decisions are backfilled.
+
 ## Experiments
 
 - `uv run gaffe live recommend --gameweek N --discount-horizon` writes a separate

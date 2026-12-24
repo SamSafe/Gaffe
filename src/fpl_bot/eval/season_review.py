@@ -27,6 +27,54 @@ def archives(store, team, events):
     return latest
 
 
+def discount_comparison(store, team, events, results, positions):
+    """Score the latest complete pair per deadline from the same manager state."""
+    pairs = {}
+    for path, base in store.recommendations(team):
+        gw = base["context"]["gameweek"]
+        if gw not in results or path.parent.name.endswith("-previous"):
+            continue
+        trial = read_json(path.with_name("discount.json")) or {}
+        if trial.get("context") != base["context"]:
+            continue
+        if base.get("solve_meta", {}).get("discount_horizon") is not False:
+            continue
+        if trial.get("solve_meta", {}).get("discount_horizon") is not True:
+            continue
+        start = timestamp(base.get("generated_at"))
+        end = timestamp(trial.get("generated_at"))
+        if start.year >= 2000 and start <= end < timestamp(events[gw]["deadline_time"]):
+            pairs[gw] = (base, trial)
+
+    rows = []
+    for gw, pair in sorted(pairs.items()):
+        actual = results[gw]
+        points = {p: r["stats"]["total_points"] for p, r in actual.items()}
+        minutes = {p: r["stats"]["minutes"] for p, r in actual.items()}
+        scores = []
+        for rec in pair:
+            plan = rec["decisions"]
+            d = decision(plan, gw)
+            if not d.squad <= points.keys() or not d.squad <= positions.keys():
+                break
+            order = {p: 4.0 - i for i, p in enumerate(plan["bench_order"])}
+            scores.append(score_gw(ScorerInputs(d, points, minutes, positions, order)).gw_points)
+        if len(scores) == 2:
+            base_score, trial_score = scores
+            rows.append(
+                {
+                    "gameweek": gw,
+                    "baseline": base_score,
+                    "discount": trial_score,
+                    "difference": trial_score - base_score,
+                }
+            )
+    return {
+        "weekly": rows,
+        "discount_minus_baseline": sum(r["difference"] for r in rows) if rows else None,
+    }
+
+
 def four_week_gain(d, results):
     moved = d.transferred_in | d.transferred_out
     if not moved or d.chip_played in {"WC1", "WC2", "FH1", "FH2"} or d.gameweek == 1:
@@ -293,6 +341,7 @@ def assess(store, team, *, replay=False, snapshot=None):
     return {
         **diagnostics(errors, misses, events, users, bot),
         "policy_replays": experiments,
+        "discount_comparison": discount_comparison(store, team, events, results, positions),
         "finalized_weeks": sorted(results),
         "missed_bot_weeks": [r["gameweek"] for r in data["records"] if r["status"] == "missed"]
         if data

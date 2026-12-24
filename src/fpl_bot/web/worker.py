@@ -420,6 +420,7 @@ def recommend(store: Store, team_id: int, horizon: int):
             n_iterations=1000,
             output_dir=staging,
             news_trial=trial if reports else None,
+            discount_deadline=timestamp(target["deadline_time"]),
         )
     from fpl_bot.live.role_trial import forecast_trial
     from fpl_bot.live.workload import comparison
@@ -443,7 +444,7 @@ def recommend(store: Store, team_id: int, horizon: int):
             if file.is_file():
                 shutil.copy2(file, old / file.name)
     for file in staging.iterdir():
-        if file.is_file():
+        if file.is_file() and file.name != "discount.json":
             shutil.copy2(file, destination / file.name)
 
 
