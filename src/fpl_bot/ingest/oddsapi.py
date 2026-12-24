@@ -130,6 +130,9 @@ def fetch_raw_oddsapi(
             r = client.get(url)
             audit.response_code = r.status_code
             r.raise_for_status()
+            events = r.json()
+            if not isinstance(events, list) or not any(e.get("bookmakers") for e in events):
+                raise ValueError("No bookmaker prices returned. Keeping the previous snapshot.")
             payload = r.content
             remaining = r.headers.get("x-requests-remaining")
             used = r.headers.get("x-requests-used")
@@ -276,7 +279,8 @@ def latest_fetch_time(sport: str = EPL_SPORT_KEY) -> dt.datetime | None:
     """
     times = []
     for meta_path in (settings.raw_dir / "oddsapi").glob(f"*/{sport}_*.meta.json"):
-        if "player_props" in meta_path.name:
+        raw = meta_path.with_suffix("").with_suffix(".json")
+        if "player_props" in meta_path.name or not raw.is_file():
             continue
         try:
             parsed = _parse_api_timestamp(json.loads(meta_path.read_text(encoding="utf-8")).get("fetched_at"))

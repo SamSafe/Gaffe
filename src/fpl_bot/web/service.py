@@ -8,7 +8,7 @@ from collections import Counter
 from fpl_bot.config import settings
 from fpl_bot.live.market_state import selling_price
 from fpl_bot.web.schemas import PlanRequest
-from fpl_bot.web.store import Store, read_json, timestamp
+from fpl_bot.web.store import ODDS_MAX_AGE, Store, read_json, timestamp
 
 POSITIONS = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 
@@ -292,17 +292,22 @@ def dashboard(store: Store) -> dict:
     if (
         rec
         and odds_at.year >= 2000
-        and timestamp(rec.get("generated_at")) - odds_at > dt.timedelta(hours=12)
+        and timestamp(rec.get("generated_at")) - odds_at >= ODDS_MAX_AGE
     ):
         warnings.append(
-            "This forecast used bookmaker odds saved more than 12 hours earlier. "
-            "Generate a new forecast to refresh them."
+            f"Bookmaker prices were at least {ODDS_MAX_AGE // dt.timedelta(hours=1)} hours old "
+            "when this forecast was made. Refresh odds before making transfers."
         )
     if quality.get("gameweeks_with_market_fallback"):
+        coverage = quality.get("bookmaker_coverage", {})
+        weeks = []
+        for fallback_gw in quality["gameweeks_with_market_fallback"]:
+            row = coverage.get(str(fallback_gw), {})
+            count = f" ({row['priced_fixtures']}/{row['fixtures']})" if row.get("fixtures") else ""
+            weeks.append(f"GW{fallback_gw}{count}")
         warnings.append(
-            "No bookmaker odds yet for GW "
-            + ", ".join(map(str, quality["gameweeks_with_market_fallback"]))
-            + ". Those weeks use team ratings fitted to recent odds."
+            "Incomplete bookmaker coverage for " + ", ".join(weeks)
+            + ". Unpriced fixtures use team ratings."
         )
     if state.get("approximate_prices"):
         warnings.append(

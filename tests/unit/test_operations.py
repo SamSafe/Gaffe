@@ -534,6 +534,7 @@ def test_odds_fetch_time_comes_from_match_odds_sidecars(tmp_path, monkeypatch):
     ]:
         (tmp_path / "oddsapi" / day).mkdir(parents=True, exist_ok=True)
         (tmp_path / "oddsapi" / day / name).write_text(json.dumps({"fetched_at": stamp}), encoding="utf-8")
+        (tmp_path / "oddsapi" / day / name.replace(".meta.json", ".json")).write_text("[]")
     # Goalscorer pulls do not count as match odds.
     assert oddsapi.latest_fetch_time() == dt.datetime(2026, 10, 19, 5, 12, tzinfo=dt.UTC)
 

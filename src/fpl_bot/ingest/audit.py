@@ -42,7 +42,8 @@ def audit_fetch(source: str, url: str, user_agent: str | None = None) -> Iterato
             ctx.parse_status = "ok"
     except Exception as e:
         ctx.parse_status = "failed"
-        ctx.parse_error = repr(e)
+        # Odds provider exceptions can include the authenticated request URL.
+        ctx.parse_error = type(e).__name__ if source in {"oddsapi", "oddsapi_props"} else repr(e)
         raise
     finally:
         _write_audit_row(ctx)

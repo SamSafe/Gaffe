@@ -16,7 +16,7 @@ import yaml
 from sqlalchemy.exc import OperationalError
 
 from fpl_bot.config import settings
-from fpl_bot.web.store import Store, read_json, timestamp, write_json
+from fpl_bot.web.store import ODDS_MAX_AGE, Store, read_json, timestamp, write_json
 
 FPL = "https://fantasy.premierleague.com/api"
 
@@ -305,17 +305,15 @@ def _refresh(store: Store, team_id: int, refresh_odds: bool, staging: Path):
     )
 
 
-# Bookmaker odds are the model's edge; older ones miss team news and line moves.
-ODDS_MAX_AGE = dt.timedelta(hours=6)
-
-
 def refresh_bookmaker_odds(store: Store):
     """Match odds (~3 API credits), derived team xG, then goalscorer odds."""
     from fpl_bot.derive.dixon_coles import derive_market_xg_for_season
     from fpl_bot.ingest import oddsapi
 
     progress(80, "Refreshing bookmaker odds…")
-    oddsapi.parse_raw_oddsapi(oddsapi.fetch_raw_oddsapi(), season_id=store.season)
+    counts = oddsapi.parse_raw_oddsapi(oddsapi.fetch_raw_oddsapi(), season_id=store.season)
+    if not counts["fact_odds"]:
+        raise UserError("Bookmaker feed contained no matching odds. Check the fixture refresh.")
     derive_market_xg_for_season(store.season)
     collect_player_props(store)
 
@@ -326,7 +324,7 @@ def latest_odds_fetch() -> dt.datetime | None:
     return latest_fetch_time()
 
 
-def ensure_fresh_odds(store: Store, now: dt.datetime | None = None):
+def ensure_fresh_odds(store: Store, now: dt.datetime | None = None, *, force: bool = False):
     """Before a forecast, refresh odds older than ODDS_MAX_AGE when a key is set.
 
     A failed refresh never blocks the forecast; it runs on the last saved odds.
@@ -335,7 +333,7 @@ def ensure_fresh_odds(store: Store, now: dt.datetime | None = None):
         return
     now = now or dt.datetime.now(dt.UTC)
     latest = latest_odds_fetch()
-    if latest is not None and now - latest < ODDS_MAX_AGE:
+    if not force and latest is not None and dt.timedelta(0) <= now - latest < ODDS_MAX_AGE:
         return
     try:
         refresh_bookmaker_odds(store)
@@ -343,6 +341,58 @@ def ensure_fresh_odds(store: Store, now: dt.datetime | None = None):
         # Any refresh failure (network, payload, parse or DB) falls back to saved odds.
         progress(
             12, "Bookmaker odds could not be refreshed. The forecast uses the last saved odds."
+        )
+
+
+def restore_cached_odds(store: Store, gameweek: int):
+    """A raw fetch may have succeeded against another DB, or before a failed import."""
+    from sqlalchemy import func, select
+
+    from fpl_bot.db.models import DimFixture, FactMarketXg, FactPlayerOdds
+    from fpl_bot.db.session import session_scope
+    from fpl_bot.derive.dixon_coles import derive_market_xg_for_season
+    from fpl_bot.ingest import oddsapi, oddsapi_props
+
+    directory = settings.raw_dir / "oddsapi"
+    market = oddsapi.DEFAULT_MARKETS.replace(",", "+")
+    for table, filename in (
+        (FactMarketXg, f"{oddsapi.EPL_SPORT_KEY}_{market}.json"),
+        (FactPlayerOdds, f"{oddsapi.EPL_SPORT_KEY}_player_props.json"),
+    ):
+        for path in sorted(directory.glob(f"*/{filename}"), reverse=True):
+            meta = read_json(path.with_suffix(".meta.json"), {})
+            fetched = timestamp(meta.get("fetched_at"))
+            if fetched.year >= 2000 + store.season and fetched <= dt.datetime.now(dt.UTC):
+                break
+        else:
+            continue
+        with session_scope() as session:
+            imported = session.scalar(
+                select(func.max(table.recorded_at))
+                .select_from(DimFixture)
+                .join(table, table.fixture_id == DimFixture.fixture_id)
+                .where(DimFixture.season_id == store.season, DimFixture.gameweek == gameweek)
+            )
+        if imported and imported >= fetched:
+            continue
+        if table is FactMarketXg:
+            counts = oddsapi.parse_raw_oddsapi(path, season_id=store.season)
+            if counts["fact_odds"]:
+                derive_market_xg_for_season(store.season)
+            else:
+                progress(14, "No saved match odds mapped to fixtures. Missing prices use ratings.")
+        else:
+            oddsapi_props.parse_raw_player_props(path, season_id=store.season)
+
+
+def prepare_forecast_odds(store: Store, gameweek: int, *, refresh_odds: bool):
+    if refresh_odds:
+        ensure_fresh_odds(store)
+    try:
+        restore_cached_odds(store, gameweek)
+    except Exception as exc:
+        progress(
+            14, f"Could not restore saved odds ({type(exc).__name__}). Missing prices use ratings."
         )
 
 
@@ -387,7 +437,7 @@ def recommendation_overrides(store, team_id, gameweek, state):
             settings.live_state_overrides_path = original
 
 
-def recommend(store: Store, team_id: int, horizon: int):
+def recommend(store: Store, team_id: int, horizon: int, *, refresh_odds: bool):
     from fpl_bot.live.recommend import generate_recommendation
 
     folder = store.snapshot_dir(team_id)
@@ -396,7 +446,6 @@ def recommend(store: Store, team_id: int, horizon: int):
     if not target:
         raise UserError("Refresh public data before generating a recommendation.")
     state = read_json(folder / "state.json", {}) if folder else {}
-    progress(15, "Training on finalized matches and simulating upcoming fixtures…")
     destination = (
         store.root
         / f"data/live/recommendations/season_{store.season}/team_{team_id}/gw_{target['id']}"
@@ -411,6 +460,8 @@ def recommend(store: Store, team_id: int, horizon: int):
     trial = NewsTrial(reports, deadline=timestamp(target["deadline_time"]))
     state = store.corrected_squad(state, team_id, bootstrap)
     with recommendation_overrides(store, team_id, target["id"], state):
+        prepare_forecast_odds(store, target["id"], refresh_odds=refresh_odds)
+        progress(15, "Training on finalized matches and simulating upcoming fixtures…")
         generate_recommendation(
             season_id=store.season,
             gameweek=target["id"],
@@ -552,16 +603,21 @@ def main():
         if args.kind == "refresh":
             refresh(store, args.team_id, args.refresh_odds)
         elif args.kind == "recommend":
-            ensure_fresh_odds(store)
-            recommend(store, args.team_id, args.horizon)
+            recommend(store, args.team_id, args.horizon, refresh_odds=True)
             draft_bot_plan(store, args.team_id, args.horizon)
         elif args.kind == "bot":
+            folder = store.snapshot_dir(args.team_id)
+            target = next_event(store.bootstrap(folder)) if folder else None
+            if target:
+                prepare_forecast_odds(store, target["id"], refresh_odds=args.refresh_odds)
             bot(store, args.team_id, args.horizon, args.freeze_bot)
         elif args.kind == "freeze":
             freeze_bot(store, args.team_id)
         else:
-            refresh(store, args.team_id, args.refresh_odds)
-            recommend(store, args.team_id, args.horizon)
+            refresh(store, args.team_id, False)
+            if args.refresh_odds:
+                ensure_fresh_odds(store, force=True)
+            recommend(store, args.team_id, args.horizon, refresh_odds=False)
             bot(store, args.team_id, args.horizon, args.freeze_bot)
     except UserError as exc:
         progress(-1, str(exc))

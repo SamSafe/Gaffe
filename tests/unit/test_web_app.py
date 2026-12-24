@@ -434,12 +434,16 @@ def test_season_start_forecast_without_results_and_stale_odds_warning(populated)
     rec["solve_meta"] = {
         "data_quality": {
             "completed_results_through_gw": None,  # MAX over zero rows at a season opener.
-            "odds_fetched_at": (generated - dt.timedelta(hours=13)).isoformat(),
+            "odds_fetched_at": (generated - dt.timedelta(hours=6)).isoformat(),
+            "bookmaker_coverage": {"19": {"priced_fixtures": 1, "fixtures": 10}},
+            "gameweeks_with_market_fallback": [19, 20],
         }
     }
     write_json(rec_dir / "recommendation.json", rec)
     data = dashboard(store)
-    assert any("12 hours" in w for w in data["warnings"])
+    assert data["next_event"]["gameweek"] == rec["context"]["gameweek"]
+    assert any("6 hours" in w for w in data["warnings"])
+    assert any("GW19 (1/10), GW20" in w for w in data["warnings"])
 
 
 def test_page_and_assets_are_revalidated(populated):
@@ -607,6 +611,8 @@ def test_recommend_honors_manual_budget_corrections(populated, tmp_path, monkeyp
     from fpl_bot.live.state_builder import _live_state_override
     from fpl_bot.web.worker import UserError, recommend
 
+    monkeypatch.setattr(settings, "raw_data_dir", tmp_path / "raw")
+
     store, folder, _, state, _ = populated
     team = store.preferences().team_id
     gw = state["gameweek"]
@@ -618,7 +624,7 @@ def test_recommend_honors_manual_budget_corrections(populated, tmp_path, monkeyp
               "free_transfers": 2, "purchase_prices": {"1003": 45}}}}}
     config.write_text(yaml.safe_dump(blocks), encoding="utf-8")
     with pytest.raises(UserError, match="purchase prices"):
-        recommend(store, team, 1)
+        recommend(store, team, 1, refresh_odds=False)
 
     blocks[str(store.season)][str(gw - 1)] = {str(team): {"cost_basis": {"1004": 44, "1005": 20}}}
     original = yaml.safe_dump(blocks)
@@ -645,7 +651,7 @@ def test_recommend_honors_manual_budget_corrections(populated, tmp_path, monkeyp
 
     monkeypatch.setattr("fpl_bot.live.recommend.generate_recommendation", inspect)
     with pytest.raises(SolverReached):
-        recommend(store, team, 1)
+        recommend(store, team, 1, refresh_odds=False)
     assert settings.live_state_overrides_path == config
     assert config.read_text(encoding="utf-8") == original
 

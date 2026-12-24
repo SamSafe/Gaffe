@@ -12,6 +12,8 @@ from pathlib import Path
 from fpl_bot.config import settings
 from fpl_bot.web.schemas import Preferences
 
+ODDS_MAX_AGE = dt.timedelta(hours=6)
+
 
 def read_json(path: Path, default=None):
     try:
