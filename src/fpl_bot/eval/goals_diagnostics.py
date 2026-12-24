@@ -146,7 +146,7 @@ def plot_calibration_for_fold(
     n_bins: int = 10,
 ) -> Path:
     """Calibration plot: per-decile mean predicted rate vs mean empirical rate."""
-    import matplotlib.pyplot as plt
+    from fpl_bot.eval.calibration_plot import calibration_png
 
     fold = next(f for f in WALK_FORWARD_FOLDS if f["test"] == test_season)
     all_seasons = sorted(set(fold["train"] + [fold["test"]]))
@@ -175,31 +175,17 @@ def plot_calibration_for_fold(
     for b in range(n_bins):
         start = b * bin_size
         end = (b + 1) * bin_size if b < n_bins - 1 else n
-        if start >= end:
+        if start >= n:
             continue
         bin_pred.append(float(e_sorted[start:end].mean()))
         bin_actual.append(float(y_sorted[start:end].mean()))
         bin_n.append(end - start)
 
-    fig, ax = plt.subplots(figsize=(7, 6))
-    max_x = max(max(bin_pred), max(bin_actual)) * 1.05 if bin_pred else 1.0
-    ax.plot([0, max_x], [0, max_x], "k--", linewidth=0.8, label="perfect calibration")
-    sizes = [40 + 200 * c / max(bin_n) for c in bin_n]
-    ax.scatter(bin_pred, bin_actual, s=sizes, alpha=0.7, color="tab:blue")
-    ax.plot(bin_pred, bin_actual, linewidth=1.2, color="tab:blue")
-    ax.set_xlabel("mean predicted (per-fixture expected)")
-    ax.set_ylabel("mean empirical")
-    ax.set_xlim(0, max_x)
-    ax.set_ylim(0, max_x)
-    ax.set_title(
-        f"{target} calibration  test=20{test_season}/{(test_season+1)%100:02d}  "
-        f"n={n}  decile bins, dot size ∝ bin count"
+    return calibration_png(
+        out_path,
+        f"{target} calibration — test season 20{test_season}/{(test_season + 1) % 100:02d} (n={n})",
+        "Mean predicted rate per fixture",
+        "Mean observed",
+        [("Decile bins", bin_pred, bin_actual, bin_n)],
+        probability=False,
     )
-    ax.grid(alpha=0.3)
-    ax.legend()
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.tight_layout()
-    fig.savefig(out_path, dpi=120)
-    plt.close(fig)
-    return out_path

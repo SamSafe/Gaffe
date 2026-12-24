@@ -224,7 +224,7 @@ def plot_calibration_for_fold(
     n_bins: int = 10,
 ) -> Path:
     """Side-by-side calibration: market (production) vs residual model."""
-    import matplotlib.pyplot as plt
+    from fpl_bot.eval.calibration_plot import calibration_png
 
     fold = next(f for f in WALK_FORWARD_FOLDS if f["test"] == test_season)
     all_seasons = sorted(set(fold["train"] + [fold["test"]]))
@@ -245,10 +245,10 @@ def plot_calibration_for_fold(
     y_test = valid_enc[LABEL_COLUMN].to_numpy().astype(int)
     p_model = model.predict_cs_prob(valid_enc, market_test)
 
-    fig, axes = plt.subplots(1, 2, figsize=(11, 5))
-    for ax, p_pred, label in (
-        (axes[0], market_test, "market_only (production)"),
-        (axes[1], p_model, "residual (failed gate)"),
+    panels = []
+    for p_pred, label in (
+        (market_test, "market_only (production)"),
+        (p_model, "residual (failed gate)"),
     ):
         bins = np.linspace(0, 1, n_bins + 1)
         bin_pred, bin_actual, bin_n = [], [], []
@@ -262,24 +262,11 @@ def plot_calibration_for_fold(
             bin_actual.append(float(y_test[mask].mean()))
             bin_n.append(int(mask.sum()))
         ece = binary_ece(y_test, p_pred, n_bins=n_bins)
-        ax.plot([0, 1], [0, 1], "k--", linewidth=0.8, label="perfect")
-        sizes = [40 + 200 * c / max(bin_n) for c in bin_n] if bin_n else []
-        ax.scatter(bin_pred, bin_actual, s=sizes, alpha=0.7)
-        ax.plot(bin_pred, bin_actual, linewidth=1.2)
-        ax.set_xlim(0, 1)
-        ax.set_ylim(0, 1)
-        ax.set_xlabel("predicted CS probability")
-        ax.set_ylabel("empirical CS rate")
-        ax.set_title(f"{label}\nECE={ece:.3f}")
-        ax.grid(alpha=0.3)
-        ax.legend(loc="upper left", fontsize=8)
-
-    fig.suptitle(
-        f"Clean-sheet calibration — test season 20{test_season}/{(test_season+1)%100:02d} "
-        f"(n={len(y_test)})"
+        panels.append((f"{label}  ECE={ece:.3f}", bin_pred, bin_actual, bin_n))
+    return calibration_png(
+        out_path,
+        f"Clean-sheet calibration — test season 20{test_season}/{(test_season + 1) % 100:02d} (n={len(y_test)})",
+        "Predicted CS probability",
+        "Empirical CS rate",
+        panels,
     )
-    fig.tight_layout()
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_path, dpi=120)
-    plt.close(fig)
-    return out_path

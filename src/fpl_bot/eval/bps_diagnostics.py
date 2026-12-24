@@ -258,7 +258,7 @@ def plot_calibration_per_position(
     n_bins: int = 10,
 ) -> Path:
     """Per-position reliability diagram for P(bonus > 0). 2x2 subplots."""
-    import matplotlib.pyplot as plt
+    from fpl_bot.eval.calibration_plot import calibration_png
 
     eval_df = data.eval_df
     y = eval_df.select("actual_bonus").to_pandas().to_numpy().ravel().astype(int)
@@ -266,12 +266,12 @@ def plot_calibration_per_position(
     sim_p_pos = (1.0 - eval_df["sim_p0"]).to_numpy()
     pos_arr = np.array(data.positions_test)
 
-    fig, axes = plt.subplots(2, 2, figsize=(10, 9))
+    panels = []
     bins = np.linspace(0, 1, n_bins + 1)
-    for ax, pos in zip(axes.flat, POSITIONS, strict=False):
+    for pos in POSITIONS:
         mask = pos_arr == pos
         if mask.sum() == 0:
-            ax.set_title(f"{pos}: no data")
+            panels.append((f"{pos} — no data", [], [], []))
             continue
         p = sim_p_pos[mask]
         y_p = y_pos[mask]
@@ -286,26 +286,14 @@ def plot_calibration_per_position(
             bin_actual.append(float(y_p[m].mean()))
             bin_n.append(int(m.sum()))
         ece_p = _ece(y_p, p)
-        ax.plot([0, 1], [0, 1], "k--", linewidth=0.8, label="perfect")
-        sizes = [40 + 200 * c / max(bin_n) for c in bin_n] if bin_n else []
-        ax.scatter(bin_pred, bin_actual, s=sizes, alpha=0.7)
-        ax.plot(bin_pred, bin_actual, linewidth=1.2)
-        ax.set_xlim(0, 1)
-        ax.set_ylim(0, 1)
-        ax.set_xlabel("predicted P(bonus > 0)")
-        ax.set_ylabel("empirical P(bonus > 0)")
-        ax.set_title(f"{pos}: n={int(mask.sum())}, ECE={ece_p:.3f}")
-        ax.grid(alpha=0.3)
-        ax.legend(loc="upper left", fontsize=8)
-
-    fig.suptitle("BPS simulator calibration per position — fold 2024/25")
-    fig.tight_layout()
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_path, dpi=120)
-    import matplotlib.pyplot as _plt
-
-    _plt.close(fig)
-    return out_path
+        panels.append((f"{pos}  n={int(mask.sum())}, ECE={ece_p:.3f}", bin_pred, bin_actual, bin_n))
+    return calibration_png(
+        out_path,
+        "BPS simulator calibration per position — fold 2024/25",
+        "Predicted P(bonus > 0)",
+        "Empirical P(bonus > 0)",
+        panels,
+    )
 
 
 def run_full_diagnostics(test_season: int = 24, n_iterations: int = 200) -> None:

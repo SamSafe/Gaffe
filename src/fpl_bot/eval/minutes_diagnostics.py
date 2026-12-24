@@ -113,7 +113,7 @@ def plot_calibration_for_fold(
     n_bins: int = 10,
 ) -> Path:
     """Per-class reliability diagram for one fold; saves a 3-subplot PNG."""
-    import matplotlib.pyplot as plt
+    from fpl_bot.eval.calibration_plot import calibration_png
 
     fold = next(f for f in WALK_FORWARD_FOLDS if f["test"] == test_season)
     all_seasons = sorted(set(fold["train"] + [fold["test"]]))
@@ -126,9 +126,9 @@ def plot_calibration_for_fold(
     y = valid.select(LABEL_COLUMN).to_pandas().to_numpy().ravel()
     eces = _ece(probs, y, n_bins=n_bins)
 
-    fig, axes = plt.subplots(1, 3, figsize=(13, 4.5))
+    panels = []
     class_labels = ["B_0 = 0 min", "B_S = 1-59 min", "B_F = 60+ min"]
-    for c, ax in enumerate(axes):
+    for c in range(3):
         p = probs[:, c]
         actual = (y == c).astype(np.float32)
         bins = np.linspace(0, 1, n_bins + 1)
@@ -143,27 +143,14 @@ def plot_calibration_for_fold(
             bin_actual.append(float(actual[mask].mean()))
             bin_count.append(int(mask.sum()))
 
-        ax.plot([0, 1], [0, 1], "k--", linewidth=0.8, label="perfect")
-        sizes = [50 + 200 * c / max(bin_count) for c in bin_count]
-        ax.scatter(bin_centers, bin_actual, s=sizes, alpha=0.7)
-        ax.plot(bin_centers, bin_actual, linewidth=1.2)
-        ax.set_xlim(0, 1)
-        ax.set_ylim(0, 1)
-        ax.set_xlabel("predicted probability")
-        ax.set_ylabel("empirical frequency")
-        ax.set_title(f"{class_labels[c]}  ECE={eces[c]:.3f}")
-        ax.grid(alpha=0.3)
-        ax.legend(loc="upper left", fontsize=8)
-
-    fig.suptitle(
-        f"Minutes model calibration — test season 20{test_season}/{(test_season+1)%100:02d}"
-        f"  (n={len(y)})"
+        panels.append((f"{class_labels[c]}  ECE={eces[c]:.3f}", bin_centers, bin_actual, bin_count))
+    return calibration_png(
+        out_path,
+        f"Minutes model calibration — test season 20{test_season}/{(test_season + 1) % 100:02d} (n={len(y)})",
+        "Predicted probability",
+        "Empirical frequency",
+        panels,
     )
-    fig.tight_layout()
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_path, dpi=120)
-    plt.close(fig)
-    return out_path
 
 
 def feature_importance_table(test_season: int = 24) -> str:

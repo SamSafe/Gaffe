@@ -264,17 +264,9 @@ class TrainedMinutesModel:
         return self.booster.predict(arr, num_iteration=self.num_iterations)
 
     def save(self, path: Path) -> None:
+        """Export only. Keep model files out of prediction (GHSA-fhjh-xqqj-cjf5)."""
         path.parent.mkdir(parents=True, exist_ok=True)
         self.booster.save_model(str(path), num_iteration=self.num_iterations)
-
-    @classmethod
-    def load(cls, path: Path, feature_names: list[str]) -> TrainedMinutesModel:
-        booster = lgb.Booster(model_file=str(path))
-        return cls(
-            booster=booster,
-            feature_names=feature_names,
-            num_iterations=booster.best_iteration or booster.current_iteration(),
-        )
 
 
 def train_minutes_model(
