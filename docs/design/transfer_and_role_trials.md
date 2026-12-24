@@ -107,7 +107,7 @@ PowerShell in the project root
 
 ```powershell
 $dir = 'data/audits/2026-12-23'
-uv run python -m fpl_bot.eval.policy_comparison 23 "$dir/priced_23.parquet" "$dir/unpriced_ratings_23.parquet" $dir
+uv run python -m fpl_bot.eval.policy_comparison 23 "$dir/priced_23.parquet" "$dir/unpriced_ratings_23.parquet" "$dir/rosters"
 ```
 
 The first file contains fixture predictions with bookmaker prices. The second

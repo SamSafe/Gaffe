@@ -30,14 +30,9 @@ forecast comparisons and any sustained increases in error.
 
 ## Historical benchmark
 
-Each evaluation trained on prior seasons and compared Gaffe with a buy-and-hold squad over 38 gameweeks, with chips disabled.
+Five transfer strategies started from the same squad each season, with chips disabled. Across 114 gameweeks from 2023/24 to 2025/26, the baseline scored 7,128 points. Discounting later weeks gained 128 points and beat the baseline every season. Adding conservative transfer decisions gained 166 points over baseline overall but lost 33 in the final season.
 
-| Season | Gaffe | Buy and hold | Points gained |
-| --- | ---: | ---: | ---: |
-| 2024/25 | 2,508 | 2,104 | +404 |
-| 2025/26 | 2,331 | 1,994 | +337 |
-
-Some closing odds and player metadata postdate the gameweek deadlines. These figures can therefore overstate what a manager could have achieved live. A full season of pre-deadline forecasts is still needed to measure live performance. [Benchmark methodology and limitations](docs/OPERATIONS_BENCHMARK.md)
+Some historical inputs postdate the deadlines. These results guide further testing and may overstate live performance. See the [season results and weekly scores](docs/audits/2026-12-23-transfer-policies.md) and the [earlier benchmark](docs/OPERATIONS_BENCHMARK.md).
 
 ## Run on the migrated Windows PC
 
