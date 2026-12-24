@@ -218,6 +218,7 @@ def generate_recommendation(
                     seed=42,
                     keep_draws=True,
                     prop_shadow_out=shadow_dir / "player_prop_shadow.parquet",
+                    trial_week=gameweek if discount_deadline else None,
                     news_trial=news_trial,
                 )
             predict_df = _PREDICTIONS[key]

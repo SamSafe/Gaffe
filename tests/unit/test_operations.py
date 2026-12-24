@@ -574,3 +574,68 @@ def test_idle_scheduler_clears_previous_next_run(scenario):
         + dt.timedelta(days=1)
     )
     assert auto.status()["next_run"] is None
+
+
+def test_backup_uses_no_credits_once_when_no_current_draft(scenario):
+    store, ledger, _, _, now, _ = scenario
+    data = ledger.read()
+    data["records"].append({"gameweek": 6, "status": "missed"})
+    ledger.save(data)
+    store.save_preferences(
+        store.preferences().model_copy(update={"automation_enabled": True, "automation_odds": True})
+    )
+    jobs = Jobs()
+    auto = Automation(store, jobs)
+    auto.tick(now)
+    assert jobs.requests[0].kind == "cycle" and not jobs.requests[0].refresh_odds
+    jobs.jobs[0]["status"] = "completed"
+    auto.tick(now + dt.timedelta(minutes=2))
+    assert sum(r.kind == "cycle" for r in jobs.requests) == 1
+
+
+def test_rolling_pair_diverges_and_scores_only_matched_weeks(scenario):
+    from copy import deepcopy
+
+    from fpl_bot.live.ledger import decode_state
+    from fpl_bot.live.rolling_trial import RollingTrial
+
+    store, ledger, bootstrap, rec, now, folder = scenario
+    initial = decode_state(ledger.read()["state"])
+    trial = RollingTrial(store, 718959)
+    rec["solve_meta"] = {"discount_horizon": False}
+    alt = deepcopy(rec)
+    alt["solve_meta"]["discount_horizon"] = True
+    d = alt["decisions"]
+    for key in ("squad", "starting_xi"):
+        d[key].remove(3)
+        d[key].append(16)
+    d.update(transferred_in=[16], transferred_out=[3])
+    trial.propose(
+        {"baseline": rec, "discount": alt},
+        initial,
+        bootstrap,
+        now,
+        bootstrap["events"][0]["deadline_time"],
+    )
+    assert trial.report()["paired_weeks"] == 0
+    bootstrap["events"][0]["data_checked"] = True
+    write_json(
+        folder / "live_gw7.json",
+        {
+            "elements": [
+                {"id": i, "stats": {"total_points": 7 if i == 16 else 2, "minutes": 90}}
+                for i in range(1, 17)
+            ]
+        },
+    )
+    trial.reconcile(bootstrap, folder, now + dt.timedelta(hours=25))
+    trial = RollingTrial(store, 718959)
+    assert trial.report()["discount_minus_baseline"] == 5
+    assert trial.data["baseline"]["state"]["bank"] == 10
+    assert trial.data["discount"]["state"]["bank"] == 4
+    assert trial.data["baseline"]["state"]["free_transfers"] == 3
+    assert trial.data["discount"]["state"]["free_transfers"] == 2
+    assert ledger.read()["records"] == []
+    trial.reconcile(bootstrap, folder, now + dt.timedelta(hours=49))
+    assert trial.report()["weekly"][8] == {"baseline": "missed", "discount": "missed"}
+    assert trial.report()["paired_weeks"] == 1

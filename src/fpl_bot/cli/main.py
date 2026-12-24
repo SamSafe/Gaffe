@@ -486,6 +486,7 @@ def season_review(
     team_id: Annotated[int | None, typer.Option("--team-id", envvar="FPL_TEAM_ID")] = None,
     season_id: int = settings.current_season_id,
     replay: bool = False,
+    market_replay: bool = False,
 ) -> None:
     """Score finalized local forecasts and the independent bot, optionally replaying transfers."""
     from fpl_bot.eval.season_review import assess
@@ -495,7 +496,20 @@ def season_review(
     team = team_id or store.preferences().team_id
     if not team:
         raise typer.BadParameter("Supply --team-id")
-    console.print_json(data=assess(store, team, replay=replay))
+    report = assess(store, team, replay=replay)
+    if market_replay:
+        from fpl_bot.eval.market_trial import market_pairs, market_scores
+        from fpl_bot.web.store import read_json
+
+        folder = store.snapshot_dir(team)
+        bootstrap = store.bootstrap(folder)
+        fixtures = read_json(folder / "fixtures.json") or []
+        done = {e["id"] for e in bootstrap["events"] if e.get("data_checked")}
+        pairs = market_pairs(settings.raw_dir, bootstrap, fixtures, dt.datetime.now(dt.UTC))
+        report["retrospective_markets"] = market_scores(
+            pairs, {f["code"]: f for f in fixtures if f["event"] in done}
+        )
+    console.print_json(data=report)
 
 
 @live_app.command("recommend")

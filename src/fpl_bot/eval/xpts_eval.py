@@ -813,6 +813,7 @@ def run_predict_only(
     market_weight: float | None = None,
     prop_odds_as_of: dt.datetime | None = None,
     prop_shadow_out: Path | None = None,
+    trial_week: int | None = None,
     keep_draws: bool = False,
     news_trial=None,
     minutes_split: MinutesSplitMode = MINUTES_SPLIT_DEFAULT,
@@ -1042,6 +1043,14 @@ def run_predict_only(
         return pl.DataFrame()
 
     simulator_predictions = pl.concat(sim_rows, how="vertical_relaxed")
+    if trial_week is not None and prop_shadow_out is not None:
+        from fpl_bot.eval.market_trial import simulate_trials
+        from fpl_bot.web.store import write_json
+
+        try:
+            simulate_trials(prepared, simulator, trial_week, prop_shadow_out.parent)
+        except Exception as exc:
+            write_json(prop_shadow_out.with_name("market_trial.json"), {"error": type(exc).__name__})
 
     # Attach kickoff_utc from dim_fixture so downstream callers can sort
     with session_scope() as s:

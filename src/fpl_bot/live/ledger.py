@@ -63,8 +63,11 @@ class Ledger:
         self.store, self.team_id = store, team_id
         self.path = store.team_dir(team_id) / "bot" / "ledger.json"
 
+    def _load(self):
+        return read_json(self.path)
+
     def read(self) -> dict | None:
-        data = read_json(self.path)
+        data = self._load()
         if data:
             previous = digest(data["initial_state"])
             for record in data["records"]:

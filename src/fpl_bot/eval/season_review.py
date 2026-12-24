@@ -219,6 +219,61 @@ def save_review(store, team, snapshot, bootstrap):
     write_json(snapshot / "season_review.json", report)
 
 
+def recent_form(bootstrap, folder, gw):
+    """Archive the four latest finalized weeks available when the forecast runs."""
+    previous = sorted(
+        e["id"] for e in bootstrap["events"] if e["id"] < gw and e.get("data_checked")
+    )[-4:]
+    ids = {p["id"]: p["code"] for p in bootstrap["elements"]}
+    values = defaultdict(list)
+    for week in previous:
+        for player in (read_json(folder / f"live_gw{week}.json") or {}).get("elements", []):
+            if player["id"] in ids:
+                values[ids[player["id"]]].append(player["stats"]["total_points"])
+    return {
+        "weeks": previous,
+        "predictions": {str(p): mean(v) for p, v in values.items() if len(v) == len(previous)},
+    }
+
+
+def weekly_coverage(events, results, paths, forecasts):
+    rows = []
+    for gw in sorted(events):
+        path = paths.get(gw)
+        status = (
+            "missing results"
+            if gw not in results
+            else "no pre-deadline forecast"
+            if not path
+            else "missing player projections"
+            if gw not in forecasts
+            else "scored"
+        )
+        row = {"gw": gw, "status": status}
+        if status == "scored":
+            saved = read_json(path / "recent_form.json") or {}
+            if (
+                timestamp(saved.get("saved_at")) < timestamp(events[gw]["deadline_time"])
+                and timestamp(saved.get("saved_at")).year >= 2000
+            ):
+                form = saved["predictions"]
+                ranked = sorted(forecasts[gw], key=forecasts[gw].get, reverse=True)[:30]
+                common = [p for p in ranked if str(p) in form and p in results[gw]]
+                if common:
+                    actual = {p: results[gw][p]["stats"]["total_points"] for p in common}
+                    row["comparison"] = {
+                        "n": len(common),
+                        "model_mae": round(
+                            mean(abs(forecasts[gw][p] - actual[p]) for p in common), 4
+                        ),
+                        "recent_form_mae": round(
+                            mean(abs(form[str(p)] - actual[p]) for p in common), 4
+                        ),
+                    }
+        rows.append(row)
+    return rows
+
+
 def assess(store, team, *, replay=False, snapshot=None):
     folder = snapshot or store.snapshot_dir(team)
     if not folder:
@@ -251,10 +306,20 @@ def assess(store, team, *, replay=False, snapshot=None):
     names = {p["code"]: p.get("web_name") for p in bootstrap["elements"]}
     forecasts = {}
     experiments = []
-    for gw, path in archives(store, team, events).items():
+    paths = archives(store, team, events)
+    trials = {}
+    for gw, path in paths.items():
         if gw not in results:
             continue
         actual = results[gw]
+        market = read_json(path / "market_trial.json") or {}
+        end = timestamp(market.get("finished_at"))
+        if (
+            market.get("gw") == gw
+            and end.year >= 2000
+            and end < timestamp(events[gw]["deadline_time"])
+        ):
+            trials[gw] = market
         if replay and (path / "player_predictions.json").exists():
             experiments.append(replay_week(folder, path, actual))
         trial = read_json(path / "team_news_trial.json") or {}
@@ -336,10 +401,16 @@ def assess(store, team, *, replay=False, snapshot=None):
                 outcome = int(player["stats"][target] > 0)
                 for key in (arm.split("_")[0] + "_base", arm):
                     errors[arm + "_brier_" + key].append((gw, (r[key] - outcome) ** 2))
+    from fpl_bot.eval.market_trial import trial_review
+    from fpl_bot.live.rolling_trial import RollingTrial
+
     data = Ledger(store, team).read()
     bot = score_bot(data, results, users, forecasts, positions) if data else []
     return {
         **diagnostics(errors, misses, events, users, bot),
+        "weekly_coverage": weekly_coverage(events, results, paths, forecasts),
+        "market_trials": trial_review(trials, fixtures, results),
+        "rolling_strategies": RollingTrial(store, team).report(),
         "policy_replays": experiments,
         "discount_comparison": discount_comparison(store, team, events, results, positions),
         "finalized_weeks": sorted(results),

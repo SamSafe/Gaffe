@@ -101,7 +101,9 @@ class Automation:
             if slot.get("status") != "running":
                 continue
             job = self.manager.get(slot["job_id"])
-            if job and job["status"] not in ACTIVE:
+            if job is None:
+                slot.update(status="failed", retry_at=(now + dt.timedelta(minutes=15)).isoformat())
+            elif job["status"] not in ACTIVE:
                 slot["status"] = job["status"]
                 if job["status"] == "failed":
                     slot["retry_at"] = (now + dt.timedelta(minutes=15)).isoformat()
@@ -151,6 +153,21 @@ class Automation:
                     (
                         f"early:{keybase}:{target['id']}",
                         JobRequest(kind="cycle", refresh_odds=prefs.automation_odds),
+                    )
+                )
+            elif (
+                ledger
+                and ledger["records"]
+                and lead.total_seconds() < seconds <= 48 * 3600
+                and not any(
+                    r["gameweek"] == target["id"] and r.get("draft") for r in ledger["records"]
+                )
+            ):
+                # Save a free forecast in case the app is closed near the deadline.
+                candidates.append(
+                    (
+                        f"backup:{keybase}:{target['id']}",
+                        JobRequest(kind="cycle", refresh_odds=False),
                     )
                 )
             state["next_run"] = (

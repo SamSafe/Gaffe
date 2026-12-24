@@ -240,6 +240,17 @@ class NameIndex:
         return self._tokens.get(player.player_id, frozenset())
 
 
+# Reviewed against FPL player codes. Never resolve a variant outside its fixture.
+PLAYER_ALIASES = {
+    normalize_name("Matthew O'Riley"): 219249,
+    normalize_name("Niko O'Reilly"): 472769,
+    normalize_name("Yeremi Pino"): 488024,
+    normalize_name("Mickey van de Ven"): 491279,
+    normalize_name("Nilson David Angulo Ramirez"): 536661,
+    normalize_name("Juan Riquelme Angulo Caicedo"): 661313,
+}
+
+
 def resolve_player_name(
     source_name: str,
     index: NameIndex,
@@ -293,6 +304,10 @@ def resolve_player_name(
     web = [c for c in candidates if normalize_name(c.web_name) == target]
     if (hit := unique(web)) is not None:
         return hit
+
+    if target in PLAYER_ALIASES:
+        code = PLAYER_ALIASES[target]
+        return code if team_ids and any(c.player_id == code for c in candidates) else None
 
     target_tokens = target.split()
     surname = target_tokens[-1]
@@ -353,6 +368,7 @@ def parse_raw_player_props(raw_path: Path, season_id: int) -> dict[str, int]:
         "skipped_unmapped_team": 0,
         "skipped_no_fixture": 0,
         "skipped_unresolved_player": 0,
+        "non_player_outcomes": 0,
         "skipped_no_outcome": 0,
     }
     fetched_at = _raw_fetched_at(raw_path)
@@ -405,6 +421,9 @@ def parse_raw_player_props(raw_path: Path, season_id: int) -> dict[str, int]:
                             counts["skipped_no_outcome"] += 1
                             continue
                         source_name, decimal_odds = parsed
+                        if normalize_name(source_name) in {"no scorer", "no goalscorer", "no goal scorer"}:
+                            counts["non_player_outcomes"] += 1
+                            continue
                         player_id = resolve_player_name(source_name, index, team_ids)
                         if player_id is None:
                             counts["skipped_unresolved_player"] += 1

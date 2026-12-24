@@ -117,6 +117,70 @@ favor the candidate. The trend check flags a metric when each of the latest
 three scored weeks is worse than the mean of the preceding three scored weeks.
 It is a prompt to investigate and cannot change model settings.
 
+## Weekly collection and independent squads
+
+The scheduler runs while Gaffe is open. With scheduled updates enabled and
+automatic odds disabled, weekly cycles refresh public FPL data and use saved
+bookmaker files without requesting new prices. Manual recommendations still
+check the provider when a key is configured and odds are stale. The scheduler
+can save a backup forecast within 48 hours of the deadline when an existing
+bot has no draft for that week. This backup never requests paid odds. The
+early and final runs still follow the configured timing and odds preference.
+
+The season review lists each finalized week in `weekly_coverage`, including
+missing forecasts, player projections and results. Where available it scores
+the model's top 30 players against the same players' average over the last
+four finalized gameweeks available at forecast time. Players missing from
+any of those weeks are left out of both errors. The archive records the
+selected weeks and when the comparison was saved.
+
+The separate `rolling_trial.json` starts two squads from the same verified
+manager state. Each then carries forward its own bank, purchase prices, free
+transfers and chips. Both drafts must pass validation before either is
+published. A later refresh verifies the last saved pre-deadline drafts and
+settles them as results become final. A missed deadline carries the squad
+forward without inventing points. Once either squad differs from the
+manager's, two extra solves use the shared forecasts. If fewer than 15
+minutes remain, those solves are skipped and any earlier drafts stand.
+The original independent bot keeps its own ledger.
+
+Read `rolling_strategies` for the cumulative difference over paired weeks.
+The existing `discount_comparison` resets both plans to the manager's squad
+each week, so it measures a different question.
+
+## Bookmaker and scorer comparisons
+
+Each dashboard forecast runs separate simulations for the decision week.
+The match comparison uses the legacy 2.5-goal fit and the alternative fit
+using all supported totals and handicap lines. The scorer comparison uses
+the model's rates alone and a 75% model, 25% bookmaker blend for players
+quoted by at least two books. The simulator uses the same fixture seed and
+iteration count in each variant. These trials do not change the primary
+recommendation.
+
+After finalization, `market_trials` reports mean absolute player points
+error on matched fixtures, plus team goal log loss and clean-sheet Brier
+score by line availability. Lower is better. A partial gameweek is excluded
+from the weekly points comparison. An unpriced fixture or a failed fit can
+therefore leave a week without a paired points score.
+
+Run `uv run --no-sync gaffe live season-review --market-replay` to also
+reconstruct historical team metrics from local match files. This uses the
+latest usable downloaded snapshot per fixture before its deadline and
+excludes quotes later than the download. The replay is retrospective.
+Prospective scores use the variants actually saved before the deadline.
+
+The 24 December 2026 replay covered 80 matches in eight gameweeks.
+
+| Fit | Goal log loss | Clean-sheet Brier |
+| --- | ---: | ---: |
+| Legacy | 1.459583 | 0.210254 |
+| All supported lines | 1.459022 | 0.210683 |
+
+All 80 matches had a 2.5-goal line. The results are mixed and leave the
+primary question about missing 2.5-goal lines open. GW17 had nine fixtures
+without that line, so those results will be particularly informative.
+
 ## Comparing full seasons
 
 The offline harness accepts two matching prediction exports for a complete

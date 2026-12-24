@@ -290,6 +290,12 @@ def _refresh(store: Store, team_id: int, refresh_odds: bool, staging: Path):
 
     Ledger(store, team_id).reconcile(bootstrap, snapshot, dt.datetime.now(dt.UTC))
     try:
+        from fpl_bot.live.rolling_trial import RollingTrial
+
+        RollingTrial(store, team_id).reconcile(bootstrap, snapshot, dt.datetime.now(dt.UTC))
+    except Exception as exc:
+        progress(91, f"Rolling trial settlement unavailable ({type(exc).__name__}).")
+    try:
         from fpl_bot.eval.season_review import save_review
 
         save_review(store, team_id, snapshot, bootstrap)
@@ -473,6 +479,7 @@ def recommend(store: Store, team_id: int, horizon: int, *, refresh_odds: bool):
             news_trial=trial if reports else None,
             discount_deadline=timestamp(target["deadline_time"]),
         )
+    from fpl_bot.eval.season_review import recent_form
     from fpl_bot.live.role_trial import forecast_trial
     from fpl_bot.live.workload import comparison
 
@@ -485,6 +492,8 @@ def recommend(store: Store, team_id: int, horizon: int, *, refresh_odds: bool):
         "deadline": target["deadline_time"], "reports": reports, "rows": trial.rows,
         "shortlist": trial.shortlist, "decisions": trial.decisions, "skipped": trial.skipped, "seed": 42, "iterations": 1000,
     })
+    form = recent_form(bootstrap, folder, target["id"])
+    write_json(staging / "recent_form.json", {**form, "saved_at": dt.datetime.now(dt.UTC).isoformat()})
     write_json(staging / "complete.json", {"completed": True})
     progress(95, "Saving the optimized squad and forecast…")
     # Archive existing artifacts before replacement. Historical primary remains intact.
@@ -497,6 +506,13 @@ def recommend(store: Store, team_id: int, horizon: int, *, refresh_odds: bool):
     for file in staging.iterdir():
         if file.is_file() and file.name != "discount.json":
             shutil.copy2(file, destination / file.name)
+    try:
+        from fpl_bot.live.rolling_trial import RollingTrial
+
+        RollingTrial(store, team_id).forecast(folder, bootstrap, target, state, staging, horizon)
+    except Exception as exc:
+        write_json(staging / "rolling_skipped.json", {"error": type(exc).__name__})
+        progress(95, "Primary forecast saved. Rolling comparison unavailable.")
 
 
 def bot(store: Store, team_id: int, horizon: int, freeze: bool = False):
