@@ -33,8 +33,3 @@ plays the 2026/27 season with it (team 718959). README covers the product; `docs
 - Model and optimizer design notes live in `docs/design/`; audits in `docs/audits/`. Update the relevant one
   when behavior changes.
 - ML training is memory-heavy: one training or backtest run at a time on this 16 GB laptop.
-
-## Local leftovers
-
-`.claude/settings.json` (untracked) still allows WSL-era paths (`/tmp`, `/mnt/wslg`, `apt list`); those no
-longer apply on this Windows setup.
