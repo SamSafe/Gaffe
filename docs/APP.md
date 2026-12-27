@@ -12,12 +12,17 @@ uv run gaffe serve
 ```
 
 The app opens at `http://127.0.0.1:8080`. `--no-open` suppresses browser launch;
-`--port 8081` chooses another port. The server is local and single-process.
+`--port 8092` chooses another port, for example when Docker already uses 8080. The server is local and single-process.
 It has responsive phone layouts and optional paired HTTPS access.
 An existing recommendation and audit snapshot can populate it immediately.
 For a fresh clone, use Settings to select an FPL entry, then refresh its data.
 Historical model training data and the CBC solver still need the one-time setup
 in [the live runbook](RUNBOOK_live.md).
+
+On Windows, `Start-Gaffe.cmd` first starts the private PostgreSQL cluster in
+`%LOCALAPPDATA%\Gaffe\pgdata` on port 55432 if it exists, then the app. It passes
+its options on, so `.\Start-Gaffe.cmd --port 8092` works too. The database URL is
+in the ignored `.env` file.
 
 ## Daily workflow
 
@@ -56,7 +61,8 @@ chosen move. Player dialogs show news and the saved horizon forecast.
 
 The squad page and player dialogs may also show a **Blend**: the average of the
 current forecast and a second model for the next gameweek. It is a trial and
-does not change recommendations.
+does not change recommendations. Both numbers are scored in the season review
+after each finalized gameweek, using only forecasts saved before the deadline.
 
 Public endpoints expose the last deadline's squad. Pending transfers, an active
 Free Hit squad and exact purchase prices can require additional state knowledge.

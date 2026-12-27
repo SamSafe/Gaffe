@@ -1,5 +1,9 @@
 # Corrected development benchmark — 11 October 2026
 
+> **Note, 27 December 2026:** these results predate a fix to backtests that partly revealed who
+> did not play, and have not been rerun. Absolute forecast accuracy was about 2% too optimistic.
+> See the [model replay](audits/2026-12-26-model-replay.md).
+
 Both folds were regenerated from chronological training, then evaluated for all
 38 gameweeks. Configuration: horizon 6, rho 0, alpha 0.8, beta 0, 200 joint
 simulations with seed 42, no chips, and the live model's default captain
