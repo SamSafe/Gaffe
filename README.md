@@ -4,7 +4,9 @@ Gaffe is a Fantasy Premier League squad planner. It forecasts player points over
 
 [App guide](docs/APP.md) · [Mobile view](docs/images/app-mobile.png) · [Model design](docs/design/) · [Run locally](#run-locally)
 
-![The gameweek overview in Gaffe’s desktop dashboard](docs/images/app-desktop.png)
+![The gameweek overview in Gaffe’s desktop dashboard, showing a demo squad](docs/images/app-desktop.png)
+
+*Demo squad and season totals, with real GW18 player forecasts.*
 
 ## Gameweek planning
 
