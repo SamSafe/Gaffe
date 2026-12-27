@@ -308,18 +308,20 @@ def assess(store, team, *, replay=False, snapshot=None):
     experiments = []
     paths = archives(store, team, events)
     trials = {}
+    blends = {}
     for gw, path in paths.items():
         if gw not in results:
             continue
         actual = results[gw]
-        market = read_json(path / "market_trial.json") or {}
-        end = timestamp(market.get("finished_at"))
-        if (
-            market.get("gw") == gw
-            and end.year >= 2000
-            and end < timestamp(events[gw]["deadline_time"])
-        ):
-            trials[gw] = market
+        for name, saved in (("market_trial.json", trials), ("blend_trial.json", blends)):
+            trial = read_json(path / name) or {}
+            end = timestamp(trial.get("finished_at"))
+            if (
+                trial.get("gw") == gw
+                and end.year >= 2000
+                and end < timestamp(events[gw]["deadline_time"])
+            ):
+                saved[gw] = trial
         if replay and (path / "player_predictions.json").exists():
             experiments.append(replay_week(folder, path, actual))
         trial = read_json(path / "team_news_trial.json") or {}
@@ -401,6 +403,7 @@ def assess(store, team, *, replay=False, snapshot=None):
                 outcome = int(player["stats"][target] > 0)
                 for key in (arm.split("_")[0] + "_base", arm):
                     errors[arm + "_brier_" + key].append((gw, (r[key] - outcome) ** 2))
+    from fpl_bot.eval.blend_trial import blend_review
     from fpl_bot.eval.market_trial import trial_review
     from fpl_bot.live.rolling_trial import RollingTrial
 
@@ -410,6 +413,7 @@ def assess(store, team, *, replay=False, snapshot=None):
         **diagnostics(errors, misses, events, users, bot),
         "weekly_coverage": weekly_coverage(events, results, paths, forecasts),
         "market_trials": trial_review(trials, fixtures, results),
+        "blend_trial": blend_review(blends, results),
         "rolling_strategies": RollingTrial(store, team).report(),
         "policy_replays": experiments,
         "discount_comparison": discount_comparison(store, team, events, results, positions),

@@ -4,7 +4,7 @@ Can another model type beat Gaffe's forecasts? This compares the current simulat
 
 ## Backtest leak
 
-`_train_goals_or_assists_predictor` in [bps_eval.py](../../src/fpl_bot/eval/bps_eval.py) only predicts player-fixtures with at least one minute played. `assemble_fold_predictions` fills 0.05 goals and assists per 90 for the rest, so historical forecasts partly reveal who did not play. The live path builds features for every player and is unaffected.
+At the time of this replay, `_train_goals_or_assists_predictor` in [bps_eval.py](../../src/fpl_bot/eval/bps_eval.py) only predicted player-fixtures with at least one minute played. `assemble_fold_predictions` filled 0.05 goals and assists per 90 for the rest, so historical forecasts partly revealed who did not play. The live path builds features for every player and is unaffected.
 
 Filling the gap with real pre-match features changed the current model's squared error as follows:
 
@@ -13,7 +13,7 @@ Filling the gap with real pre-match features changed the current model's squared
 | 2024/25 | 4.228 | 4.324 |
 | 2025/26 | 3.556 | 3.634 |
 
-Any backtest built on `_run_one_fold`, including its prediction caches, is about 2% too optimistic in absolute terms. Comparisons between two versions of the simulator share the leak and are less affected. The leak is not yet fixed in `src`.
+Any backtest built on `_run_one_fold` before the fix, including its prediction caches, is about 2% too optimistic in absolute terms. Comparisons between two versions of the simulator share the leak and are less affected. Backtests now use `build_player_fixture_table`, which gives every player pre-match features. Cache names changed to `chronological_v2`, so older predictions are not reused.
 
 ## Results
 
@@ -49,4 +49,5 @@ Across 92 gameweeks, the mix's 20 highest-ranked players averaged 0.09 points mo
 
 Scripts and scored rows are in `data/audits/2026-12-26/` (local only).
 GW11-16 results were loaded into the main database after a backup, saved in the same folder. The closing odds were used only in a temporary copy.
-football-data.co.uk now redirects its `www` address, so `gaffe ingest footballdata` fails until `FOOTBALL_DATA_BASE` is updated.
+football-data.co.uk now redirects its `www` address. `FOOTBALL_DATA_BASE` points to the new one.
+The mix now runs beside each dashboard forecast as a trial. See [the trial notes](../design/transfer_and_role_trials.md#forecast-blend).

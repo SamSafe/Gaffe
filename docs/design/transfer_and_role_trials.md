@@ -181,6 +181,22 @@ All 80 matches had a 2.5-goal line. The results are mixed and leave the
 primary question about missing 2.5-goal lines open. GW17 had nine fixtures
 without that line, so those results will be particularly informative.
 
+## Forecast blend
+
+Each dashboard forecast also trains a direct points model for the decision
+week and averages it equally with the current forecast. The settings come from
+the [model replay](../audits/2026-12-26-model-replay.md). `blend_trial.json`
+saves both forecasts beside the recommendation. The squad page and player
+dialogs show the blend. The optimizer never reads it, and a failure only
+records the exception type.
+
+Both forecasts use the same news and availability adjustments. Players with
+manual expected minutes are left out, since the direct model cannot use them.
+
+After finalization, `blend_trial` in the season review reports each forecast's
+squared error, absolute error and top-ranked player's points for the same
+players. Only blends saved before the deadline count.
+
 ## Comparing full seasons
 
 The offline harness accepts two matching prediction exports for a complete

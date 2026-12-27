@@ -167,6 +167,8 @@ def dashboard(store: Store) -> dict:
     by_player = {}
     for row in forecasts:
         by_player.setdefault(row["player_id"], {})[str(row["gameweek"])] = row["expected_points"]
+    trial = (read_json(rec_path.with_name("blend_trial.json")) if rec_path else None) or {}
+    blend = {r["player_id"]: r["blend"] for r in trial.get("players", []) if trial["gw"] == gw}
     teams = {t["id"]: t for t in bootstrap.get("teams", [])}
     prices = {str(p.get("element")): p for p in state.get("picks", [])}
     basis = state.get("cost_basis", {})
@@ -198,6 +200,7 @@ def dashboard(store: Store) -> dict:
             "forecast": horizon,
             "xpts": float(horizon.get(str(gw), 0)),
             "forecast_available": str(gw) in horizon,
+            "blend_xpts": blend.get(pid),
         }
     # The squad screen can display the last saved lineup while a new forecast is pending.
     lineup_state = state or saved_state

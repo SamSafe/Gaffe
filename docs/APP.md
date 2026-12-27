@@ -54,6 +54,10 @@ It does not simulate automatic substitutes or chips. The full recommendation
 optimizes across its horizon, so the best immediate gain can differ from its
 chosen move. Player dialogs show news and the saved horizon forecast.
 
+The squad page and player dialogs may also show a **Blend**: the average of the
+current forecast and a second model for the next gameweek. It is a trial and
+does not change recommendations.
+
 Public endpoints expose the last deadline's squad. Pending transfers, an active
 Free Hit squad and exact purchase prices can require additional state knowledge.
 The worker restores the permanent squad after a Free Hit, excludes temporary

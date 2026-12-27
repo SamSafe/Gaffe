@@ -266,6 +266,20 @@ def test_missing_forecast_does_not_become_zero_point_plan(populated):
         evaluate_plan(store, PlanRequest())
 
 
+def test_trial_blend_is_shown_without_replacing_the_forecast(populated):
+    store, _, _, _, rec_dir = populated
+    saved = {"gw": 3, "players": [{"player_id": 1010, "current": 2.0, "direct": 3.0, "blend": 2.5}]}
+    write_json(rec_dir / "blend_trial.json", saved)
+    data = dashboard(store)
+    players = {p["id"]: p for p in data["players"]}
+    assert players[1010]["blend_xpts"] == 2.5
+    assert players[1010]["xpts"] == 2.0
+    assert players[1009]["blend_xpts"] is None
+    for other in ({**saved, "gw": 2}, {"error": "ValueError"}):
+        write_json(rec_dir / "blend_trial.json", other)
+        assert all(p["blend_xpts"] is None for p in dashboard(store)["players"])
+
+
 def test_stale_squad_cannot_be_planned(populated):
     store, folder, _, state, _ = populated
     state["gameweek"] = 2

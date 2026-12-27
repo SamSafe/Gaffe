@@ -162,6 +162,7 @@ def generate_recommendation(
         season_id=season_id, horizon_gws=target_horizon_gws
     )
     missing_gws = [w for w in target_horizon_gws if w not in cached_gws]
+    expected_minutes: dict[tuple[int, int], float] = {}
 
     if missing_gws:
         # Phase 6 v2: predict-only for upcoming fixtures
@@ -289,13 +290,14 @@ def generate_recommendation(
         and not snapshot.is_empty()
         and float(snapshot["hours_to_deadline"].max()) <= DOUBT_PRICED_WITHIN_HOURS
     )
-    pred_by_pgw_filtered = _attenuate_predictions(
-        pred_by_pgw,
-        overrides,
-        news_attenuator=news_attenuator,
-        unexclude_returning=unexclude_returning,
-        doubt_priced_gws=frozenset({gameweek}) if market_priced else frozenset(),
-    )
+    def attenuate(predictions):
+        return _attenuate_predictions(
+            predictions, overrides,
+            news_attenuator=news_attenuator, unexclude_returning=unexclude_returning,
+            doubt_priced_gws=frozenset({gameweek}) if market_priced else frozenset(),
+        )
+
+    pred_by_pgw_filtered = attenuate(pred_by_pgw)
 
     # Current bootstrap is authoritative for live clubs and purchase prices,
     # including owned players absent from the prediction table.
@@ -355,11 +357,7 @@ def generate_recommendation(
     shadow_full = None
     if news_trial is not None and news_trial.updates:
         adjusted = news_trial.adjusted_frame(eval_df)
-        shadow = _attenuate_predictions(
-            postprocess(adjusted, _per_player_per_gw_predictions(adjusted)), overrides,
-            news_attenuator=news_attenuator, unexclude_returning=unexclude_returning,
-            doubt_priced_gws=frozenset({gameweek}) if market_priced else frozenset(),
-        )
+        shadow = attenuate(postprocess(adjusted, _per_player_per_gw_predictions(adjusted)))
         shadow_full = pred_df.with_columns(pl.Series("e_xpts", [
             shadow.get(key, 0.0) for key in pred_df.select("player_id", "gameweek").iter_rows()
         ]))
@@ -579,9 +577,28 @@ def generate_recommendation(
                 news_trial.skipped.append(f"{label} squad comparison unavailable: {exc}")
             else:
                 record(label, plan)
+    if discount_deadline and eval_df is not None:
+        _blend_trial(
+            json_path.with_name("blend_trial.json"), season_id, gameweek, train_seasons, eval_df,
+            pred_by_pgw_filtered, attenuate,
+            skip={pid for pid, week in expected_minutes if week == gameweek},
+        )
     if discount_deadline and not discount_horizon and len(horizon_gws) > 1:
         _discount_trial(inputs, eval_df, discount_deadline, json_path, ctx)
     return md_path, json_path
+
+
+def _blend_trial(output, season_id, gameweek, train_seasons, frame, current, attenuate, *, skip):
+    """Forecast the decision week with the blend. A failure never affects the recommendation."""
+    from fpl_bot.eval.blend_trial import blend_payload, gameweek_points
+
+    fixtures = frame.filter(pl.col("gameweek") == gameweek)["fixture_id"].unique().to_list()
+    try:
+        direct = attenuate(gameweek_points(season_id, train_seasons, fixtures))
+        payload = blend_payload(gameweek, current, direct, skip=skip)
+    except Exception as exc:
+        payload = {"error": type(exc).__name__}
+    output.write_text(json.dumps(payload), encoding="utf-8")
 
 
 def _discount_trial(inputs, frame, deadline, baseline, ctx):
