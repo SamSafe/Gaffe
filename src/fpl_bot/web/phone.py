@@ -27,6 +27,7 @@ from cryptography.x509.oid import NameOID
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
+from fpl_bot.config import DEFAULT_PORT
 from fpl_bot.web.store import Store, read_json, timestamp, write_json
 
 COOKIE = "gaffe_device"
@@ -42,7 +43,7 @@ def local_addresses() -> list[str]:
 
 
 class PhoneAccess:
-    def __init__(self, store: Store, desktop_port: int = 8080):
+    def __init__(self, store: Store, desktop_port: int = DEFAULT_PORT):
         self.store, self.desktop_port = store, desktop_port
         self.private = store.web / "private"
         self.servers, self.threads = [], []

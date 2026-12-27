@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from fpl_bot.config import DEFAULT_PORT
 from fpl_bot.live.team_news import NewsReport, record_report
 from fpl_bot.web.automation import Automation
 from fpl_bot.web.jobs import ACTIVE, BusyError, JobManager
@@ -25,7 +26,7 @@ from fpl_bot.web.team_news import match_context, news_dashboard
 ASSETS = Path(__file__).parent / "static"
 
 
-def create_app(store: Store | None = None, desktop_port: int = 8080) -> FastAPI:
+def create_app(store: Store | None = None, desktop_port: int = DEFAULT_PORT) -> FastAPI:
     store = store or Store()
     token = secrets.token_urlsafe(32)
     manager = JobManager(store)

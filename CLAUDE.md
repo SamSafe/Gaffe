@@ -10,7 +10,7 @@ plays the 2026/27 season with it (team 718959). README covers the product; `docs
 
 - Python 3.12 via uv (`.python-version`). `uv sync --all-extras`, then `uv run gaffe --help`.
 - Day-to-day the user starts it with `Start-Gaffe.cmd`: it starts the private PostgreSQL 18 cluster in
-  `%LOCALAPPDATA%\Gaffe\pgdata` on 127.0.0.1:55432, then `gaffe serve` on http://127.0.0.1:8080.
+  `%LOCALAPPDATA%\Gaffe\pgdata` on 127.0.0.1:55432, then `gaffe serve` on http://127.0.0.1:8092.
   The database URL and API keys (`FPL_BOT_ODDS_API_KEY`, ...) are in the ignored `.env`: never print them.
 - Schema changes go through Alembic: `uv run alembic revision ...`, `uv run alembic upgrade head`. Ask before
   running a migration against the user's live database in `%LOCALAPPDATA%\Gaffe`; it holds the season's history.

@@ -59,7 +59,7 @@ uv run alembic upgrade head
 uv run gaffe serve
 ```
 
-The dashboard opens at `http://127.0.0.1:8080`. If that port is in use, add `--port 8092` or another free port. Generating forecasts also requires a populated training database. The CBC solver is installed with the dependencies.
+The dashboard opens at `http://127.0.0.1:8092`. If that port is in use, add `--port` and a free one. Generating forecasts also requires a populated training database. The CBC solver is installed with the dependencies.
 
 On a Windows PC that is already set up, `Start-Gaffe.cmd` starts the local database and the dashboard together. It accepts the same options.
 

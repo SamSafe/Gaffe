@@ -19,7 +19,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from fpl_bot.config import settings
+from fpl_bot.config import DEFAULT_PORT, settings
 from fpl_bot.db import pit
 from fpl_bot.derive import dixon_coles
 from fpl_bot.ingest import audit as audit_module
@@ -39,7 +39,7 @@ console = Console()
 
 @app.command()
 def serve(
-    port: Annotated[int, typer.Option(min=1024, max=65535, help="Local browser port")] = 8080,
+    port: Annotated[int, typer.Option(min=1024, max=65535, help="Local browser port")] = DEFAULT_PORT,
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open your browser")] = True,
 ) -> None:
     """Open the desktop and mobile-ready local Gaffe app."""

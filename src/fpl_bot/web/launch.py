@@ -7,6 +7,7 @@ from pathlib import Path
 
 import uvicorn
 
+from fpl_bot.config import DEFAULT_PORT
 from fpl_bot.web.app import create_app
 
 
@@ -43,7 +44,7 @@ def run_server(port: int):
 
 
 def main():
-    run_server(8080)
+    run_server(DEFAULT_PORT)
 
 
 if __name__ == "__main__":

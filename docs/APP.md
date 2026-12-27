@@ -11,8 +11,8 @@ uv run alembic upgrade head
 uv run gaffe serve
 ```
 
-The app opens at `http://127.0.0.1:8080`. `--no-open` suppresses browser launch;
-`--port 8092` chooses another port, for example when Docker already uses 8080. The server is local and single-process.
+The app opens at `http://127.0.0.1:8092`. `--no-open` suppresses browser launch;
+`--port 8093` chooses another port. The server is local and single-process.
 It has responsive phone layouts and optional paired HTTPS access.
 An existing recommendation and audit snapshot can populate it immediately.
 For a fresh clone, use Settings to select an FPL entry, then refresh its data.
@@ -21,7 +21,7 @@ Historical model training data still needs the one-time setup in
 
 On Windows, `Start-Gaffe.cmd` first starts the private PostgreSQL cluster in
 `%LOCALAPPDATA%\Gaffe\pgdata` on port 55432 if it exists, then the app. It passes
-its options on, so `.\Start-Gaffe.cmd --port 8092` works too. The database URL is
+its options on, so `.\Start-Gaffe.cmd --port 8093` works too. The database URL is
 in the ignored `.env` file.
 
 ## Daily workflow
@@ -145,7 +145,7 @@ systemctl --user restart gaffe.service
 systemctl --user stop gaffe.service
 ```
 
-The unit uses this checkout's virtual environment and starts at port 8080.
+The unit uses this checkout's virtual environment and starts at port 8092.
 It restarts after process failure and starts with the user's session. It does
 not keep the computer awake or guarantee operation after logout. Reinstall the
 unit if you move the checkout. Do not run a second server over the same store.
@@ -172,7 +172,7 @@ access, so keep it private. Paired devices receive a secure, HTTP-only cookie
 valid for 30 days; only its hash is saved. Revoke devices or disable access from
 the desktop. The phone cannot manage pairing or network settings.
 
-The localhost app remains at port 8080. A separate HTTPS gateway listens on
+The localhost app remains at port 8092. A separate HTTPS gateway listens on
 8443 for local access with a private certificate; a loopback HTTP gateway on
 8444 sits behind the encrypted tunnel. Unpaired clients cannot read team data
 or trigger jobs. The public tunnel URL changes after restart, requiring a fresh
@@ -207,6 +207,10 @@ If a job fails, the dashboard retains existing snapshots/forecasts and reports
 a safe error. Check database migrations, historical data and the solver using
 the runbook. A public snapshot may be saved even if database ingestion fails.
 Only one refresh or forecast job runs at a time; wait before changing settings.
+
+Gaffe trains its models on this machine and never loads a saved model file. Do
+not load one from someone else: LightGBM has an unfixed flaw that lets a crafted
+file corrupt memory (CVE-2026-92786).
 
 ## Architecture and verification
 

@@ -8,7 +8,7 @@
         "/c",
         "Start-Gaffe.cmd"
       ],
-      "port": 8080
+      "port": 8092
     }
   ]
 }

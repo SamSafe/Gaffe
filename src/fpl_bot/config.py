@@ -2,6 +2,9 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Not 8080, which Docker projects often publish.
+DEFAULT_PORT = 8092
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
