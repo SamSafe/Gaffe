@@ -35,7 +35,9 @@ function localDate(value, withTime = true) {
   if (!value) return 'Not available';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat('en-CA',{timeZone:data.preferences.timezone,month:'short',day:'numeric',...(withTime?{hour:'numeric',minute:'2-digit',timeZoneName:'short'}:{})}).format(date);
+  const text = new Intl.DateTimeFormat('en-CA',{timeZone:data.preferences.timezone,month:'short',day:'numeric',...(withTime?{hour:'numeric',minute:'2-digit',timeZoneName:'short'}:{})}).format(date);
+  // Alberta is on UTC-6 all year; browsers still say MDT, the time zone database and our alerts say CST.
+  return data.preferences.timezone==='America/Edmonton' && date>=new Date('2026-11-01T08:00:00Z') ? text.replace('MDT','CST') : text;
 }
 function jersey(p) {
   const colors=['#f4e8ae','#e5edef','#cf5451','#83aed1','#d7d5f0','#edc163','#dbe9ca','#dbdce0'];
