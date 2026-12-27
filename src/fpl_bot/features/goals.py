@@ -382,6 +382,84 @@ def build_feature_table(
     return pm
 
 
+def build_player_fixture_table(season_ids: list[int]) -> pl.DataFrame:
+    """Pre-match features for every player-fixture, appearances or not.
+
+    `build_feature_table` keeps appearances only. Predicting from it alone
+    leaves non-appearances on placeholder rates, which tells a backtest who
+    did not play. Non-appearances have a null `minutes_factor`, so training
+    can still select appearances.
+    """
+    history = build_feature_table(season_ids=season_ids, include_latest_match=True)
+    if history.is_empty():
+        return history
+    latest = pl.col("fixture_id") == -1
+    played = history.filter(~latest)
+    # Rolling values on a player's next appearance use only earlier ones, so
+    # they are also right for the non-appearances before it. The synthetic
+    # latest row covers players with no later appearance; it sits 1µs after
+    # their last one and has to move past every non-appearance that follows.
+    carried = history.with_columns(
+        pl.when(latest)
+        .then(pl.col("kickoff_utc") + pl.duration(days=36500))
+        .otherwise(pl.col("kickoff_utc"))
+        .alias("kickoff_utc")
+    )
+    rolling = [c for c in FEATURE_COLUMNS if "per_90" in c or c == "finishing_skill_last_10"]
+    fixture_level = [c for c in FEATURE_COLUMNS if c.startswith(("team_", "opponent_"))]
+    absent = (
+        pit.all_player_match_with_kickoff(season_ids=season_ids)
+        .join(played, on=["player_id", "fixture_id"], how="anti")
+        .with_columns(
+            pl.when(pl.col("was_home"))
+            .then(pl.col("home_team_id"))
+            .otherwise(pl.col("away_team_id"))
+            .alias("player_team_id")
+        )
+        .sort("kickoff_utc")
+        .join_asof(
+            carried.select("player_id", "kickoff_utc", *rolling).sort("kickoff_utc"),
+            on="kickoff_utc", by="player_id", strategy="forward", check_sortedness=False,
+        )
+        .join(
+            played.group_by("fixture_id", "was_home").agg(
+                pl.col(*fixture_level, "days_into_season").first()
+            ),
+            on=["fixture_id", "was_home"], how="left",
+        )
+        .join(pit.all_player_positions(), on="player_id", how="left")
+    )
+    flags = {"is_penalty_taker": pl.lit(0), "is_corner_taker": pl.lit(0), "is_fk_taker": pl.lit(0)}
+    takers = _resolved_pk_takers(season_ids)
+    if not takers.is_empty():
+        absent = absent.join(takers, on=["season_id", "player_team_id"], how="left")
+        flags["is_penalty_taker"] = pl.col("player_id") == pl.col("pk_taker_player_id")
+    set_pieces = _resolved_set_piece_players(season_ids)
+    if not set_pieces.is_empty():
+        absent = absent.join(
+            set_pieces, on=["season_id", "player_team_id", "player_id"], how="left"
+        )
+        flags["is_corner_taker"] = pl.col("is_corner_taker")
+        flags["is_fk_taker"] = pl.col("is_fk_taker")
+    absent = absent.with_columns(
+        *[expr.fill_null(0).cast(pl.Int8).alias(name) for name, expr in flags.items()],
+        pl.col("player_id")
+        .is_in(list(_resolved_role_mismatch_player_ids()))
+        .cast(pl.Int8)
+        .alias("role_mismatch"),
+        *[
+            (pl.col("position_code") == code).cast(pl.Int8).alias(f"pos_{code}")
+            for code in POSITION_CODES
+        ],
+        pl.lit(None, dtype=pl.Float64).alias("minutes_factor"),
+    )
+    keys = ["player_id", "fixture_id", "season_id", "kickoff_utc", "goals", "assists", "minutes_factor"]
+    columns = [*keys, *[c for c in FEATURE_COLUMNS if c not in keys]]
+    return pl.concat(
+        [played.select(columns), absent.select(columns)], how="vertical_relaxed"
+    ).sort("player_id", "kickoff_utc")
+
+
 FEATURE_COLUMNS: list[str] = [
     "xg_per_90_last_3",
     "xg_per_90_last_5",

@@ -26,6 +26,9 @@ from fpl_bot.features.goals import (
     build_feature_table as build_goals_feature_table,
 )
 from fpl_bot.features.goals import (
+    build_player_fixture_table as build_goals_player_fixture_table,
+)
+from fpl_bot.features.goals import (
     build_prediction_feature_table as build_goals_prediction_table,
 )
 from fpl_bot.features.minutes import (
@@ -149,18 +152,19 @@ def _train_goals_or_assists_predictor(
 ) -> pl.DataFrame:
     """Train goals/assists predictor; see `_train_minutes_predictor` for
     the `train_through_gw` semantics."""
-    df = build_goals_feature_table(season_ids=[*train_seasons, test_season])
+    df = build_goals_player_fixture_table(season_ids=[*train_seasons, test_season])
     label_col = GOALS_LABEL_COLUMNS[target]
-    df = df.filter(pl.col(label_col).is_not_null()).filter(
-        pl.col("minutes_factor").is_not_null()
-    )
     train_mask = pl.col("season_id").is_in(train_seasons)
     if train_through_gw is not None:
         train_mask = train_mask | (
             (pl.col("season_id") == test_season)
             & (pl.col("gameweek") <= train_through_gw)
         )
-    train = df.filter(train_mask)
+    # Train on appearances, but predict everyone: a missing prediction would
+    # reveal who did not play.
+    train = df.filter(train_mask).filter(
+        pl.col(label_col).is_not_null() & pl.col("minutes_factor").is_not_null()
+    )
     test = df.filter(pl.col("season_id") == test_season)
     if train.is_empty() or test.is_empty():
         return pl.DataFrame()

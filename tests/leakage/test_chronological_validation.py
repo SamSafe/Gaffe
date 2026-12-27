@@ -117,7 +117,7 @@ def test_outer_labels_cannot_change_stopping_or_predictions(monkeypatch, target)
             assert set(valid["season_id"]) == {24}
         return Model()
 
-    builder = "build_minutes_feature_table" if target == "minutes" else "build_goals_feature_table"
+    builder = "build_minutes_feature_table" if target == "minutes" else "build_goals_player_fixture_table"
     trainer_name = "train_minutes_model" if target == "minutes" else "train_per_90_model"
     monkeypatch.setattr(bps_eval, builder, lambda **kwargs: all_rows)
     monkeypatch.setattr(bps_eval, trainer_name, trainer)

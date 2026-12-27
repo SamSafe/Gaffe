@@ -73,7 +73,7 @@ Core prediction trainers now choose boosting rounds using the most recent
 20% of distinct kickoff groups inside the training history, with a three-hour
 gap for match results. They then refit on all completed training rows using
 the chosen round count. No future evaluation labels choose the stopping point.
-Recommendation metadata records `training_policy: chronological_v1`.
+Recommendation metadata records `training_policy: chronological_v2_scoring_v2`.
 
 How to run the bot for a real gameweek. Follow top-to-bottom each week,
 ideally ~3-6 hours before the deadline (after team news + once odds are
