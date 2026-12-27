@@ -16,8 +16,8 @@ The app opens at `http://127.0.0.1:8080`. `--no-open` suppresses browser launch;
 It has responsive phone layouts and optional paired HTTPS access.
 An existing recommendation and audit snapshot can populate it immediately.
 For a fresh clone, use Settings to select an FPL entry, then refresh its data.
-Historical model training data and the CBC solver still need the one-time setup
-in [the live runbook](RUNBOOK_live.md).
+Historical model training data still needs the one-time setup in
+[the live runbook](RUNBOOK_live.md).
 
 On Windows, `Start-Gaffe.cmd` first starts the private PostgreSQL cluster in
 `%LOCALAPPDATA%\Gaffe\pgdata` on port 55432 if it exists, then the app. It passes
