@@ -28,7 +28,7 @@ from fpl_bot.db.models import DimFixture, DimTeam, FactOdds
 from fpl_bot.db.session import session_scope
 from fpl_bot.ingest.audit import audit_fetch
 
-FOOTBALL_DATA_BASE = "https://www.football-data.co.uk/mmz4281"
+FOOTBALL_DATA_BASE = "https://football-data.co.uk/mmz4281"
 
 # football-data.co.uk team name → FPL short_name. Includes alt names ("Tottenham"
 # vs "Spurs"). Update when new teams are promoted.
@@ -83,7 +83,7 @@ TOTALS_COLS: list[tuple[str, str, str, str]] = [
 
 
 def _season_url(season: str) -> str:
-    """'2024-25' → 'https://www.football-data.co.uk/mmz4281/2425/E0.csv'."""
+    """'2024-25' → 'https://football-data.co.uk/mmz4281/2425/E0.csv'."""
     start, end = season.split("-")
     code = start[-2:] + end
     return f"{FOOTBALL_DATA_BASE}/{code}/E0.csv"
