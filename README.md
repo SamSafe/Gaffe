@@ -39,9 +39,9 @@ The dashboard shows both numbers. The blend does not change recommendations. The
 
 ## Historical benchmark
 
-Five transfer strategies started from the same squad each season, with chips disabled. Across 114 gameweeks from 2023/24 to 2025/26, the baseline scored 7,128 points. Discounting later weeks gained 128 points and beat the baseline every season. Adding conservative transfer decisions gained 166 points over baseline overall but lost 33 in the final season.
+Five transfer strategies started from the same squad each season, with chips disabled. Across 114 gameweeks from 2023/24 to 2025/26, the baseline scored 7,071 points. Never making a transfer scored 1,251 fewer. Taking a transfer only when it clearly beats holding scored 121 more, and discounting later weeks 25 more, but both ranges include zero, so neither is a proven improvement.
 
-Some historical inputs postdate the deadlines. These runs also predate a December 2026 fix to backtests that partly revealed who did not play, and they have not been rerun. These results guide further testing and may overstate live performance. See the [season results and weekly scores](docs/audits/2026-12-23-transfer-policies.md) and the [earlier benchmark](docs/OPERATIONS_BENCHMARK.md).
+This December 2026 rerun replaced an earlier version whose forecasts partly revealed who did not play. Some historical inputs still postdate the deadlines, so these results guide further testing and may overstate live performance. See the [season results and weekly scores](docs/audits/2026-12-27-transfer-policies.md). An [earlier benchmark](docs/OPERATIONS_BENCHMARK.md) has not been rerun.
 
 ## Run locally
 

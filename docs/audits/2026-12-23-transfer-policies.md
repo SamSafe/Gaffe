@@ -1,8 +1,8 @@
 # Gaffe transfer comparison, 2023/24 through 2025/26
 
-> **Note, 27 December 2026:** these results predate a fix to backtests that partly revealed who
-> did not play, and have not been rerun. Absolute forecast accuracy was about 2% too optimistic.
-> See the [model replay](2026-12-26-model-replay.md).
+> **Replaced on 27 December 2026.** These results came from forecasts that partly revealed who did
+> not play. The [rerun without that leak](2026-12-27-transfer-policies.md) found almost no gain from
+> discounting. This page is kept as a record.
 
 Combined gained 166 points overall, with 172 of that gain in 2024/25 alone. It trailed baseline by 33 points in 2025/26. Discount gained 37, 61 and 30 points respectively. Test Discount alongside baseline using forecasts saved before each deadline before changing the default.
 
